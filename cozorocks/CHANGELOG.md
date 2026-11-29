@@ -4,6 +4,13 @@ Release notes for the `cozo-ng-rocks` crate. This crate is part of the
 independently maintained Cozo-NG project and is not an official CozoDB upstream
 release.
 
+## 0.8.0
+
+### Changed
+
+- Aligned the adapter release with Cozo-NG `0.15.0`.
+- No RocksDB adapter API changes.
+
 ## 0.7.0
 
 ### Added

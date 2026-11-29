@@ -5,6 +5,26 @@ community-maintained continuation of CozoDB; these are Cozo-NG releases, not
 upstream CozoDB releases. The package is `cozo-ng`, while the Rust library
 remains `cozo`.
 
+## 0.15.0
+
+### Added
+
+- `new_cozo_sqlite_with_options(path, SqliteOptions)` and `SqliteOptions`
+  (`without_rowid`, `wal`, `synchronous_normal`, `cache_size_kib`). `new_cozo_sqlite`
+  is unchanged and uses `SqliteOptions::default()`, which keeps the historical
+  durability behaviour (rollback journal, `synchronous=FULL`).
+- `DbInstance::new_sqlite_with_options`.
+- Non-regression tests for the Sqlite backend (`tests/sqlite_regression.rs`).
+
+### Changed
+
+- Sqlite: newly created database files now use a `WITHOUT ROWID` table (single
+  clustered B-tree). Existing files are not modified and stay fully compatible.
+- Sqlite: cached statements are finalized before a connection returns to the pool,
+  one mutex acquisition per point operation instead of two, and storage errors
+  are returned as `Err` instead of panicking.
+- No change to the public query API.
+
 ## 0.14.0
 
 ### Added

@@ -5,6 +5,11 @@ Cozo-NG project, not an official CozoDB upstream release. Crate versions do not
 necessarily correspond to downloadable standalone binary releases or to Docker
 image tags.
 
+## 0.17.0
+
+- Updated the engine dependency to Cozo-NG `0.15.0`.
+- No HTTP route or request/response format changes.
+
 ## 0.16.0
 
 - Updated the engine dependency to Cozo-NG `0.14.0`.

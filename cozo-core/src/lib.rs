@@ -66,7 +66,9 @@ pub use storage::newrocks::{new_cozo_newrocksdb, NewRocksDbStorage};
 #[cfg(feature = "storage-sled")]
 pub use storage::sled::{new_cozo_sled, SledStorage};
 #[cfg(feature = "storage-sqlite")]
-pub use storage::sqlite::{new_cozo_sqlite, SqliteStorage};
+pub use storage::sqlite::{
+    new_cozo_sqlite, new_cozo_sqlite_with_options, SqliteOptions, SqliteStorage,
+};
 #[cfg(feature = "storage-tikv")]
 pub use storage::tikv::{new_cozo_tikv, TiKvStorage};
 pub use storage::{Storage, StoreTx};
@@ -182,6 +184,16 @@ impl DbInstance {
         options: &str,
     ) -> std::result::Result<Self, String> {
         Self::new(engine, path, options).map_err(|err| err.to_string())
+    }
+
+    /// Create a Sqlite-backed instance with explicit tuning options.
+    /// See [SqliteOptions] for the available settings.
+    #[cfg(feature = "storage-sqlite")]
+    pub fn new_sqlite_with_options(
+        path: impl AsRef<Path>,
+        options: SqliteOptions,
+    ) -> Result<Self> {
+        Ok(Self::Sqlite(new_cozo_sqlite_with_options(path, options)?))
     }
 
     /// Dispatcher method.  See [crate::Db::get_fixed_rules].

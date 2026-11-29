@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0
+
+- Updated the engine dependency to Cozo-NG `0.15.0`.
+- No Swift binding API changes.
+
 ## 0.14.0
 
 - Updated the engine dependency to Cozo-NG `0.14.0`.

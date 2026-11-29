@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.4
+
+- Updated the engine dependency to Cozo-NG `0.15.0`.
+- No example behavior changes.
+
 ## 0.2.3
 
 - Updated the engine dependency to Cozo-NG `0.14.0`.

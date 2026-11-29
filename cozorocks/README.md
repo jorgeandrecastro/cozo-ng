@@ -22,13 +22,12 @@ crate is maintained as a Rust engine component within that project.
 > Cozo query API, or a standalone database. It is an implementation component
 > of the Rust engine; its API and storage behavior may change as Cozo-NG is maintained.
 >
-> This is the Cozo-NG `0.7.0` version, aligned with the Cozo-NG `0.14.0`
+> This is the Cozo-NG `0.8.0` version, aligned with the Cozo-NG `0.15.0`
 > engine. It is not an upstream CozoDB release.
 > See the crate's [changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozorocks/CHANGELOG.md) for release notes.
 
-The Cozo-NG `0.14.0` engine adds configurable block cache sizing and grouped
-atomic RocksDB writes. The adapter also preserves bloom-filter table options
-and applies block cache settings consistently with or without an options file.
+The Cozo-NG `0.15.0` release includes SQLite improvements in the engine. This
+RocksDB adapter release makes no API changes; see its changelog for details.
 
 ## Crate architecture
 

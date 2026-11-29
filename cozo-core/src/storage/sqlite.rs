@@ -22,12 +22,69 @@ use crate::runtime::relation::{decode_tuple_from_kv, extend_tuple_from_v};
 use crate::storage::{Storage, StoreTx};
 use crate::utils::swap_option_result;
 
+/// Tuning options for the Sqlite storage engine.
+///
+/// [`SqliteOptions::default()`] keeps the historical durability behaviour
+/// (rollback journal, `synchronous=FULL`): only `without_rowid` is enabled,
+/// and it affects newly created database files only.
+#[derive(Clone, Debug)]
+pub struct SqliteOptions {
+    /// Store the key/value table as a single clustered B-tree (`WITHOUT ROWID`).
+    /// Only applies when the database file is created; existing files are untouched.
+    pub without_rowid: bool,
+    /// Use `journal_mode=WAL`. The mode is persisted in the database file.
+    /// Note that a valid backup then includes the `-wal` and `-shm` files.
+    pub wal: bool,
+    /// Use `synchronous=NORMAL`. Combined with WAL this survives an application
+    /// crash, but the latest commits can be lost on power failure.
+    pub synchronous_normal: bool,
+    /// Page cache size, in KiB, **per connection** (the pool holds several).
+    pub cache_size_kib: Option<u32>,
+}
+
+impl Default for SqliteOptions {
+    fn default() -> Self {
+        Self {
+            without_rowid: true,
+            wal: false,
+            synchronous_normal: false,
+            cache_size_kib: None,
+        }
+    }
+}
+
+impl SqliteOptions {
+    fn pragmas(&self) -> String {
+        let mut s = String::new();
+        if self.wal {
+            s.push_str("pragma journal_mode = wal;");
+        }
+        if self.synchronous_normal {
+            s.push_str("pragma synchronous = normal;");
+        }
+        if let Some(kib) = self.cache_size_kib {
+            s.push_str(&format!("pragma cache_size = -{};", kib));
+        }
+        s
+    }
+}
+
+fn open_conn(path: &Path, opts: &SqliteOptions) -> Result<ConnectionThreadSafe> {
+    let conn = Connection::open_thread_safe(path).into_diagnostic()?;
+    let pragmas = opts.pragmas();
+    if !pragmas.is_empty() {
+        conn.execute(pragmas).into_diagnostic()?;
+    }
+    Ok(conn)
+}
+
 /// The Sqlite storage engine
 #[derive(Clone)]
 pub struct SqliteStorage {
     lock: Arc<ShardedLock<()>>,
     name: PathBuf,
     pool: Arc<Mutex<Vec<ConnectionThreadSafe>>>,
+    options: SqliteOptions,
 }
 
 /// Create a sqlite backed database.
@@ -36,24 +93,44 @@ pub struct SqliteStorage {
 /// You must provide a disk-based path: `:memory:` is not OK.
 /// If you want a pure memory storage, use [`new_cozo_mem`](crate::new_cozo_mem).
 pub fn new_cozo_sqlite(path: impl AsRef<Path>) -> Result<crate::Db<SqliteStorage>> {
+    new_cozo_sqlite_with_options(path, SqliteOptions::default())
+}
+
+/// Same as [`new_cozo_sqlite`], with explicit tuning options.
+pub fn new_cozo_sqlite_with_options(
+    path: impl AsRef<Path>,
+    options: SqliteOptions,
+) -> Result<crate::Db<SqliteStorage>> {
     if path.as_ref().to_str() == Some("") {
         bail!("empty path for sqlite storage")
     }
-    let conn = Connection::open_thread_safe(&path).into_diagnostic()?;
-    let query = r#"
+    let conn = open_conn(path.as_ref(), &options)?;
+    let query = if options.without_rowid {
+        r#"
+        create table if not exists cozo
+        (
+            k BLOB primary key,
+            v BLOB
+        ) without rowid;
+    "#
+    } else {
+        r#"
         create table if not exists cozo
         (
             k BLOB primary key,
             v BLOB
         );
-    "#;
-    let mut statement = conn.prepare(query).unwrap();
-    while statement.next().into_diagnostic()? != State::Done {}
+    "#
+    };
+    conn.execute(query).into_diagnostic()?;
+    // Return this first connection to the pool instead of discarding it.
+    let pool = Arc::new(Mutex::new(vec![conn]));
 
     let ret = crate::Db::new(SqliteStorage {
         lock: Default::default(),
         name: PathBuf::from(path.as_ref()),
-        pool: Default::default(),
+        pool,
+        options,
     })?;
 
     ret.initialize()?;
@@ -64,20 +141,24 @@ impl<'s> Storage<'s> for SqliteStorage {
     type Tx = SqliteTx<'s>;
 
     fn transact(&'s self, write: bool) -> Result<Self::Tx> {
-        let conn = {
-            match self.pool.lock().unwrap().pop() {
-                None => Connection::open_thread_safe(&self.name).into_diagnostic()?,
-                Some(conn) => conn,
-            }
-        };
+        // Take the lock first, so that we do not hold a pooled connection while waiting.
         let lock = if write {
             Right(self.lock.write().unwrap())
         } else {
             Left(self.lock.read().unwrap())
         };
+        let pooled = self
+            .pool
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pop();
+        let conn = match pooled {
+            Some(conn) => conn,
+            None => open_conn(&self.name, &self.options)?,
+        };
         if write {
-            let mut stmt = conn.prepare("begin;").into_diagnostic()?;
-            while stmt.next().into_diagnostic()? != State::Done {}
+            // On failure `conn` is simply dropped (closed) and `lock` released.
+            conn.execute("begin;").into_diagnostic()?;
         }
         Ok(SqliteTx {
             lock,
@@ -149,49 +230,91 @@ const COUNT_RANGE_QUERY: usize = 6;
 
 impl Drop for SqliteTx<'_> {
     fn drop(&mut self) {
-        if let Right(ShardedLockWriteGuard { .. }) = self.lock {
-            if !self.committed {
-                let query = r#"rollback;"#;
-                let _ = self.conn.as_ref().unwrap().execute(query);
+        // 1. Finalize every cached statement BEFORE the connection goes back to the
+        //    pool: otherwise another thread could pick up a connection that still has
+        //    live statements (and possibly an open read cursor) attached to it.
+        for stmt in &self.stmts {
+            let mut guard = stmt.lock().unwrap_or_else(|e| e.into_inner());
+            *guard = None;
+        }
+        // 2. Roll back an unfinished write transaction.
+        if self.lock.is_right() && !self.committed {
+            if let Some(conn) = self.conn.as_ref() {
+                let _ = conn.execute("rollback;");
             }
         }
-        let mut pool = self.storage.pool.lock().unwrap();
-        let conn = self.conn.take().unwrap();
-        pool.push(conn)
+        // 3. Only now give the connection back.
+        if let Some(conn) = self.conn.take() {
+            let mut pool = self
+                .storage
+                .pool
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            pool.push(conn);
+        }
     }
 }
 
 impl<'s> SqliteTx<'s> {
-    fn ensure_stmt(&self, idx: usize) {
-        let mut stmt = self.stmts[idx].lock().unwrap();
-        if stmt.is_none() {
-            let query = QUERIES[idx];
-            let prepared = self.conn.as_ref().unwrap().prepare(query).unwrap();
+    /// Runs `f` on the cached statement `idx` (prepared lazily), after resetting it.
+    /// A single mutex acquisition per operation.
+    fn with_stmt<R>(
+        &self,
+        idx: usize,
+        f: impl FnOnce(&mut Statement<'s>) -> Result<R>,
+    ) -> Result<R> {
+        let mut guard = self.stmts[idx].lock().unwrap();
+        if guard.is_none() {
+            let prepared = self
+                .conn
+                .as_ref()
+                .unwrap()
+                .prepare(QUERIES[idx])
+                .into_diagnostic()?;
 
             // Casting away the lifetime!
             // This is OK because we are abiding by the contract of the underlying C pointer,
-            // as required by Sqlite's implementation
-            let prepared = unsafe { std::mem::transmute(prepared) };
+            // as required by Sqlite's implementation. Statements are finalized in `Drop`
+            // before the connection is released.
+            let prepared: Statement<'s> = unsafe { std::mem::transmute(prepared) };
 
-            *stmt = Some(prepared)
+            *guard = Some(prepared)
         }
+        let stmt = guard.as_mut().unwrap();
+        stmt.reset().into_diagnostic()?;
+        let res = f(stmt);
+        // Release any read cursor / lock held by the statement as early as possible.
+        let _ = stmt.reset();
+        res
+    }
+
+    /// Prepares an uncached statement of the `k >= ? and k < ?` family and binds the bounds.
+    fn prepare_range<'a>(
+        &'a self,
+        idx: usize,
+        lower: &[u8],
+        upper: &[u8],
+    ) -> Result<Statement<'a>> {
+        let mut statement = self
+            .conn
+            .as_ref()
+            .unwrap()
+            .prepare(QUERIES[idx])
+            .into_diagnostic()?;
+        statement.bind((1, lower)).into_diagnostic()?;
+        statement.bind((2, upper)).into_diagnostic()?;
+        Ok(statement)
     }
 }
 
 impl<'s> StoreTx<'s> for SqliteTx<'s> {
     fn get(&self, key: &[u8], _for_update: bool) -> Result<Option<Vec<u8>>> {
-        self.ensure_stmt(GET_QUERY);
-        let mut statement = self.stmts[GET_QUERY].lock().unwrap();
-        let statement = statement.as_mut().unwrap();
-        statement.reset().unwrap();
-
-        statement.bind((1, key)).unwrap();
-        Ok(match statement.next().into_diagnostic()? {
-            State::Row => {
-                let res = statement.read::<Vec<u8>, _>(0).into_diagnostic()?;
-                Some(res)
-            }
-            State::Done => None,
+        self.with_stmt(GET_QUERY, |statement| {
+            statement.bind((1, key)).into_diagnostic()?;
+            Ok(match statement.next().into_diagnostic()? {
+                State::Row => Some(statement.read::<Vec<u8>, _>(0).into_diagnostic()?),
+                State::Done => None,
+            })
         })
     }
 
@@ -204,15 +327,12 @@ impl<'s> StoreTx<'s> for SqliteTx<'s> {
     }
 
     fn par_put(&self, key: &[u8], val: &[u8]) -> Result<()> {
-        self.ensure_stmt(PUT_QUERY);
-        let mut statement = self.stmts[PUT_QUERY].lock().unwrap();
-        let statement = statement.as_mut().unwrap();
-        statement.reset().unwrap();
-
-        statement.bind((1, key)).unwrap();
-        statement.bind((2, val)).unwrap();
-        while statement.next().into_diagnostic()? != State::Done {}
-        Ok(())
+        self.with_stmt(PUT_QUERY, |statement| {
+            statement.bind((1, key)).into_diagnostic()?;
+            statement.bind((2, val)).into_diagnostic()?;
+            while statement.next().into_diagnostic()? != State::Done {}
+            Ok(())
+        })
     }
 
     fn del(&mut self, key: &[u8]) -> Result<()> {
@@ -220,48 +340,45 @@ impl<'s> StoreTx<'s> for SqliteTx<'s> {
     }
 
     fn par_del(&self, key: &[u8]) -> Result<()> {
-        self.ensure_stmt(DEL_QUERY);
-        let mut statement = self.stmts[DEL_QUERY].lock().unwrap();
-        let statement = statement.as_mut().unwrap();
-        statement.reset().unwrap();
-
-        statement.bind((1, key)).unwrap();
-        while statement.next().into_diagnostic()? != State::Done {}
-
-        Ok(())
+        self.with_stmt(DEL_QUERY, |statement| {
+            statement.bind((1, key)).into_diagnostic()?;
+            while statement.next().into_diagnostic()? != State::Done {}
+            Ok(())
+        })
     }
 
     fn del_range_from_persisted(&mut self, lower: &[u8], upper: &[u8]) -> Result<()> {
-        let query = r#"
-                delete from cozo where k >= ? and k < ?;
-            "#;
-        let mut statement = self.conn.as_ref().unwrap().prepare(query).unwrap();
-
-        statement.bind((1, lower)).unwrap();
-        statement.bind((2, upper)).unwrap();
-        while statement.next().unwrap() != State::Done {}
+        let query = "delete from cozo where k >= ? and k < ?;";
+        let mut statement = self
+            .conn
+            .as_ref()
+            .unwrap()
+            .prepare(query)
+            .into_diagnostic()?;
+        statement.bind((1, lower)).into_diagnostic()?;
+        statement.bind((2, upper)).into_diagnostic()?;
+        while statement.next().into_diagnostic()? != State::Done {}
         Ok(())
     }
 
     fn exists(&self, key: &[u8], _for_update: bool) -> Result<bool> {
-        self.ensure_stmt(EXISTS_QUERY);
-        let mut statement = self.stmts[EXISTS_QUERY].lock().unwrap();
-        let statement = statement.as_mut().unwrap();
-        statement.reset().unwrap();
-
-        statement.bind((1, key)).unwrap();
-        Ok(match statement.next().into_diagnostic()? {
-            State::Row => true,
-            State::Done => false,
+        self.with_stmt(EXISTS_QUERY, |statement| {
+            statement.bind((1, key)).into_diagnostic()?;
+            Ok(match statement.next().into_diagnostic()? {
+                State::Row => true,
+                State::Done => false,
+            })
         })
     }
 
     fn commit(&mut self) -> Result<()> {
-        if let Right(ShardedLockWriteGuard { .. }) = self.lock {
+        if self.lock.is_right() {
             if !self.committed {
-                let query = r#"commit;"#;
-                let mut statement = self.conn.as_ref().unwrap().prepare(query).unwrap();
-                while statement.next().into_diagnostic()? != State::Done {}
+                self.conn
+                    .as_ref()
+                    .unwrap()
+                    .execute("commit;")
+                    .into_diagnostic()?;
                 self.committed = true;
             } else {
                 bail!("multiple commits")
@@ -280,11 +397,10 @@ impl<'s> StoreTx<'s> for SqliteTx<'s> {
     {
         // Range scans cannot use cached prepared statements, as several of them
         // can be used at the same time.
-        let query = QUERIES[RANGE_QUERY];
-        let mut statement = self.conn.as_ref().unwrap().prepare(query).unwrap();
-        statement.bind((1, lower)).unwrap();
-        statement.bind((2, upper)).unwrap();
-        Box::new(TupleIter(statement))
+        match self.prepare_range(RANGE_QUERY, lower, upper) {
+            Ok(statement) => Box::new(TupleIter(statement)),
+            Err(err) => Box::new(std::iter::once(Err(err))),
+        }
     }
 
     fn range_skip_scan_tuple<'a>(
@@ -293,14 +409,15 @@ impl<'s> StoreTx<'s> for SqliteTx<'s> {
         upper: &[u8],
         valid_at: ValidityTs,
     ) -> Box<dyn Iterator<Item = Result<Tuple>> + 'a> {
-        let query = QUERIES[SKIP_RANGE_QUERY];
-        let statement = self.conn.as_ref().unwrap().prepare(query).unwrap();
-        Box::new(SkipIter {
-            stmt: statement,
-            valid_at,
-            next_bound: lower.to_vec(),
-            upper_bound: upper.to_vec(),
-        })
+        match self.conn.as_ref().unwrap().prepare(QUERIES[SKIP_RANGE_QUERY]) {
+            Ok(statement) => Box::new(SkipIter {
+                stmt: statement,
+                valid_at,
+                next_bound: lower.to_vec(),
+                upper_bound: upper.to_vec(),
+            }),
+            Err(err) => Box::new(std::iter::once(Err(miette!(err)))),
+        }
     }
 
     fn range_scan<'a>(
@@ -311,28 +428,23 @@ impl<'s> StoreTx<'s> for SqliteTx<'s> {
     where
         's: 'a,
     {
-        let query = QUERIES[RANGE_QUERY];
-        let mut statement = self.conn.as_ref().unwrap().prepare(query).unwrap();
-        statement.bind((1, lower)).unwrap();
-        statement.bind((2, upper)).unwrap();
-        Box::new(RawIter(statement))
+        match self.prepare_range(RANGE_QUERY, lower, upper) {
+            Ok(statement) => Box::new(RawIter(statement)),
+            Err(err) => Box::new(std::iter::once(Err(err))),
+        }
     }
 
     fn range_count<'a>(&'a self, lower: &[u8], upper: &[u8]) -> Result<usize>
     where
         's: 'a,
     {
-        let query = QUERIES[COUNT_RANGE_QUERY];
-        let mut statement = self.conn.as_ref().unwrap().prepare(query).unwrap();
-        statement.bind((1, lower)).unwrap();
-        statement.bind((2, upper)).unwrap();
-        match statement.next() {
-            Ok(State::Done) => bail!("range count query returned no rows"),
-            Ok(State::Row) => {
-                let k = statement.read::<i64, _>(0).unwrap();
+        let mut statement = self.prepare_range(COUNT_RANGE_QUERY, lower, upper)?;
+        match statement.next().into_diagnostic()? {
+            State::Done => bail!("range count query returned no rows"),
+            State::Row => {
+                let k = statement.read::<i64, _>(0).into_diagnostic()?;
                 Ok(k as usize)
             }
-            Err(err) => bail!(err),
         }
     }
 
@@ -340,14 +452,22 @@ impl<'s> StoreTx<'s> for SqliteTx<'s> {
     where
         's: 'a,
     {
-        let statement = self
+        match self
             .conn
             .as_ref()
             .unwrap()
             .prepare("select k, v from cozo order by k;")
-            .unwrap();
-        Box::new(RawIter(statement))
+        {
+            Ok(statement) => Box::new(RawIter(statement)),
+            Err(err) => Box::new(std::iter::once(Err(miette!(err)))),
+        }
     }
+}
+
+fn read_kv(stmt: &Statement<'_>) -> Result<(Vec<u8>, Vec<u8>)> {
+    let k = stmt.read::<Vec<u8>, _>(0).into_diagnostic()?;
+    let v = stmt.read::<Vec<u8>, _>(1).into_diagnostic()?;
+    Ok((k, v))
 }
 
 struct TupleIter<'l>(Statement<'l>);
@@ -358,12 +478,9 @@ impl<'l> Iterator for TupleIter<'l> {
     fn next(&mut self) -> Option<Self::Item> {
         match self.0.next() {
             Ok(State::Done) => None,
-            Ok(State::Row) => {
-                let k = self.0.read::<Vec<u8>, _>(0).unwrap();
-                let v = self.0.read::<Vec<u8>, _>(1).unwrap();
-                let tuple = decode_tuple_from_kv(&k, &v, None);
-                Some(Ok(tuple))
-            }
+            Ok(State::Row) => Some(
+                read_kv(&self.0).map(|(k, v)| decode_tuple_from_kv(&k, &v, None)),
+            ),
             Err(err) => Some(Err(miette!(err))),
         }
     }
@@ -377,11 +494,7 @@ impl<'l> Iterator for RawIter<'l> {
     fn next(&mut self) -> Option<Self::Item> {
         match self.0.next() {
             Ok(State::Done) => None,
-            Ok(State::Row) => {
-                let k = self.0.read::<Vec<u8>, _>(0).unwrap();
-                let v = self.0.read::<Vec<u8>, _>(1).unwrap();
-                Some(Ok((k, v)))
-            }
+            Ok(State::Row) => Some(read_kv(&self.0)),
             Err(err) => Some(Err(miette!(err))),
         }
     }
@@ -398,17 +511,21 @@ impl<'l> SkipIter<'l> {
     fn next_inner(&mut self) -> Result<Option<Tuple>> {
         loop {
             self.stmt.reset().into_diagnostic()?;
-            self.stmt.bind((1, &self.next_bound as &[u8])).unwrap();
-            self.stmt.bind((2, &self.upper_bound as &[u8])).unwrap();
+            self.stmt
+                .bind((1, &self.next_bound as &[u8]))
+                .into_diagnostic()?;
+            self.stmt
+                .bind((2, &self.upper_bound as &[u8]))
+                .into_diagnostic()?;
 
             match self.stmt.next().into_diagnostic()? {
                 State::Done => return Ok(None),
                 State::Row => {
-                    let k = self.stmt.read::<Vec<u8>, _>(0).unwrap();
+                    let k = self.stmt.read::<Vec<u8>, _>(0).into_diagnostic()?;
                     let (ret, nxt_bound) = check_key_for_validity(&k, self.valid_at, None);
                     self.next_bound = nxt_bound;
                     if let Some(mut tup) = ret {
-                        let v = self.stmt.read::<Vec<u8>, _>(1).unwrap();
+                        let v = self.stmt.read::<Vec<u8>, _>(1).into_diagnostic()?;
                         extend_tuple_from_v(&mut tup, &v);
                         return Ok(Some(tup));
                     }

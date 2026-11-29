@@ -4,11 +4,10 @@
 
 The command-line tool for [Cozo-NG](https://github.com/jorgeandrecastro/cozo-ng): one binary to query, import, export,
 back up and explore a database, **embedded or remote**, with the same commands.
-Version `0.4.0` targets the Cozo-NG `0.14.0` engine, including optimized
-stored-relation writes and fixes for stale FTS/LSH entries,
-`:rm`/`:delete` with `force_collect` on temporary relations, and `:update` on
-corrupted values (now an error instead of a panic); data cleaning is provided
-through `cozo-ng-cleaner`. See the [CLI changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-cli/CHANGELOG.md).
+Version `0.5.0` targets the Cozo-NG `0.15.0` engine, which adds configurable
+SQLite options and improves SQLite storage performance; data cleaning is
+provided through `cozo-ng-cleaner 0.1.6`. See the
+[CLI changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-cli/CHANGELOG.md).
 
 ```text
 cozo-ng -d sqlite:./app.db  query "?[count(id)] := *doc{id}"

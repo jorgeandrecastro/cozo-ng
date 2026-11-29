@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.15.0
+
+### Changed
+
+- Released the engine as `cozo-ng 0.15.0`, with configurable SQLite options
+  and reduced SQLite storage overhead. Existing database files remain
+  compatible, and the public query API is unchanged.
+- Aligned the workspace release: RocksDB adapter `cozo-ng-rocks 0.8.0`,
+  cleaner `cozo-ng-cleaner 0.1.6`, CLI `cozo-ng-cli 0.5.0`, standalone server
+  `cozo-ng-bin 0.17.0`, Python binding `cozo-ng-python 0.16.0`, and C/Java/
+  Node.js/Swift/WASM bindings `0.15.0`.
+
 ## 0.14.0
 
 ### Added
