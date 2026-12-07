@@ -4,6 +4,20 @@ Release notes for the `cozo-ng-rocks` crate. This crate is part of the
 independently maintained Cozo-NG project and is not an official CozoDB upstream
 release.
 
+## 0.18.0
+
+### Changed
+
+- Bundled RocksDB 9.11.2 (C++17) and regenerated the bundled source list.
+- Enabled Linux build defines for fallocate, rangesync, adaptive mutexes,
+  `malloc_usable_size`, `sched_getcpu`, and `getauxval`, plus aligned-new
+  support and hardware CRC32C flags on aarch64.
+- Transaction reads now honor range tombstones, point reads use the column
+  family handle, and the C++ transaction options are stored by value.
+- Iterators borrow their transaction, and a transaction keeps its database
+  handle alive for its full lifetime.
+- New column families use RocksDB `format_version` 6.
+
 ## 0.8.0
 
 ### Changed

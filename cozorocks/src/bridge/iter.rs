@@ -7,21 +7,28 @@
  */
 
 use cxx::UniquePtr;
+use std::marker::PhantomData;
 
 use crate::bridge::ffi::*;
+use crate::bridge::tx::Tx;
 
-pub struct IterBuilder {
+pub struct IterBuilder<'a> {
     pub(crate) inner: UniquePtr<IterBridge>,
+    pub(crate) _marker: PhantomData<&'a Tx>,
 }
 
-pub struct DbIter {
+pub struct DbIter<'a> {
     pub(crate) inner: UniquePtr<IterBridge>,
+    pub(crate) _marker: PhantomData<&'a Tx>,
 }
 
-impl IterBuilder {
-    pub fn start(mut self) -> DbIter {
+impl<'a> IterBuilder<'a> {
+    pub fn start(mut self) -> DbIter<'a> {
         self.inner.pin_mut().start();
-        DbIter { inner: self.inner }
+        DbIter {
+            inner: self.inner,
+            _marker: PhantomData,
+        }
     }
     pub fn clear_bounds(&mut self) {
         self.inner.pin_mut().clear_bounds();
@@ -75,11 +82,14 @@ impl IterBuilder {
     }
 }
 
-impl DbIter {
+impl<'a> DbIter<'a> {
     #[inline]
-    pub fn reset(mut self) -> IterBuilder {
+    pub fn reset(mut self) -> IterBuilder<'a> {
         self.inner.pin_mut().reset();
-        IterBuilder { inner: self.inner }
+        IterBuilder {
+            inner: self.inner,
+            _marker: PhantomData,
+        }
     }
     #[inline]
     pub fn seek_to_start(&mut self) {

@@ -16,38 +16,41 @@ struct TxBridge {
     OptimisticTransactionDB *odb;
     TransactionDB *tdb;
     unique_ptr<Transaction> tx;
-    unique_ptr<WriteOptions> w_opts;
-    unique_ptr<ReadOptions> r_opts;
-    unique_ptr<OptimisticTransactionOptions> o_tx_opts;
-    unique_ptr<TransactionOptions> p_tx_opts;
+    WriteOptions w_opts;
+    ReadOptions r_opts;
+    OptimisticTransactionOptions o_tx_opts;
+    TransactionOptions p_tx_opts;
     ColumnFamilyHandle * cf_handle;
 
     explicit TxBridge(TransactionDB *tdb_, ColumnFamilyHandle * cf_handle_) :
             odb(nullptr),
             tdb(tdb_),
             tx(),
-            w_opts(new WriteOptions),
-            r_opts(new ReadOptions),
-            o_tx_opts(nullptr),
-            p_tx_opts(new TransactionOptions),
+            w_opts(),
+            r_opts(),
+            o_tx_opts(),
+            p_tx_opts(),
             cf_handle(cf_handle_) {
-        r_opts->ignore_range_deletions = true;
+        // Cozo does not issue DeleteRange through transactions, and the
+        // public range_del API writes a tombstone directly. Consider range
+        // tombstones so reads cannot observe keys that were deleted with it.
+        r_opts.ignore_range_deletions = false;
     }
 
     inline WriteOptions &get_w_opts() {
-        return *w_opts;
+        return w_opts;
     }
 
 //    inline ReadOptions &get_r_opts() {
-//        return *r_opts;
+//        return r_opts;
 //    }
 
     inline void verify_checksums(bool val) {
-        r_opts->verify_checksums = val;
+        r_opts.verify_checksums = val;
     }
 
     inline void fill_cache(bool val) {
-        r_opts->fill_cache = val;
+        r_opts.fill_cache = val;
     }
 
     inline unique_ptr<IterBridge> iterator() const {
@@ -59,15 +62,16 @@ struct TxBridge {
             if (val) {
                 tx->SetSnapshot();
             }
-        } else if (o_tx_opts != nullptr) {
-            o_tx_opts->set_snapshot = val;
-        } else if (p_tx_opts != nullptr) {
-            p_tx_opts->set_snapshot = val;
+        } else {
+            o_tx_opts.set_snapshot = val;
+            p_tx_opts.set_snapshot = val;
         }
     }
 
     inline void clear_snapshot() {
-        tx->ClearSnapshot();
+        if (tx != nullptr) {
+            tx->ClearSnapshot();
+        }
     }
 
     [[nodiscard]] inline DB *get_db() const {
@@ -84,10 +88,10 @@ struct TxBridge {
         Slice key_ = convert_slice(key);
         auto ret = make_unique<PinnableSlice>();
         if (for_update) {
-            auto s = tx->GetForUpdate(*r_opts, cf_handle, key_, &*ret);
+            auto s = tx->GetForUpdate(r_opts, cf_handle, key_, &*ret);
             write_status(s, status);
         } else {
-            auto s = tx->Get(*r_opts, key_, &*ret);
+            auto s = tx->Get(r_opts, cf_handle, key_, &*ret);
             write_status(s, status);
         }
         return ret;
@@ -97,10 +101,10 @@ struct TxBridge {
         Slice key_ = convert_slice(key);
         auto ret = PinnableSlice();
         if (for_update) {
-            auto s = tx->GetForUpdate(*r_opts, cf_handle, key_, &ret);
+            auto s = tx->GetForUpdate(r_opts, cf_handle, key_, &ret);
             write_status(s, status);
         } else {
-            auto s = tx->Get(*r_opts, key_, &ret);
+            auto s = tx->Get(r_opts, cf_handle, key_, &ret);
             write_status(s, status);
         }
     }

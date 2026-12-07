@@ -14,10 +14,16 @@ inline Slice convert_slice(RustBytes d) {
 }
 
 inline string convert_vec_to_string(const rust::Vec<uint8_t> &d) {
+    if (d.size() == 0) {
+        return {};
+    }
     return {reinterpret_cast<const char *>(d.data()), d.size()};
 }
 
 inline string convert_slice_to_string(RustBytes d) {
+    if (d.size() == 0) {
+        return {};
+    }
     return {reinterpret_cast<const char *>(d.data()), d.size()};
 }
 

@@ -11,6 +11,7 @@ void write_status(const Status &rstatus, RocksDbStatus &status) {
     status.code = rstatus.code();
     status.subcode = rstatus.subcode();
     status.severity = rstatus.severity();
+    status.message = rust::String();
     if (!rstatus.ok() && !rstatus.IsNotFound()) {
         status.message = rust::String::lossy(rstatus.ToString());
     }

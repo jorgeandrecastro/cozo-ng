@@ -22,12 +22,12 @@ crate is maintained as a Rust engine component within that project.
 > Cozo query API, or a standalone database. It is an implementation component
 > of the Rust engine; its API and storage behavior may change as Cozo-NG is maintained.
 >
-> This is the Cozo-NG `0.8.0` version, aligned with the Cozo-NG `0.15.0`
+> This is the Cozo-NG `0.18.0` version, aligned with the Cozo-NG `0.18.0`
 > engine. It is not an upstream CozoDB release.
 > See the crate's [changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozorocks/CHANGELOG.md) for release notes.
 
-The Cozo-NG `0.15.0` release includes SQLite improvements in the engine. This
-RocksDB adapter release makes no API changes; see its changelog for details.
+The Cozo-NG `0.18.0` adapter bundles RocksDB 9.11.2 and includes the
+transaction bridge and build-flag fixes listed in its changelog.
 
 ## Crate architecture
 
@@ -59,7 +59,7 @@ The dependency key can remain `cozorocks`, matching the library name:
 
 ```toml
 [dependencies]
-cozorocks = { package = "cozo-ng-rocks", version = "0.7" }
+cozorocks = { package = "cozo-ng-rocks", version = "0.18" }
 ```
 
 In the Cozo-NG workspace, the engine already declares this dependency when its
@@ -127,7 +127,7 @@ The `io-uring` feature is optional and intended for Linux. It requires the
 `liburing` development files and a working `pkg-config` configuration:
 
 ```toml
-cozorocks = { package = "cozo-ng-rocks", version = "0.7", features = ["io-uring"] }
+cozorocks = { package = "cozo-ng-rocks", version = "0.18", features = ["io-uring"] }
 ```
 
 The `jemalloc` feature enables the optional `tikv-jemalloc-sys` dependency. It

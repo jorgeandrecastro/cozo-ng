@@ -9,9 +9,8 @@ binding is a community integration surface, not a primary support target.
 Contributions to build, test, document, or maintain a Cozo-NG WebAssembly
 integration are welcome.
 
-The `cozo-ng-wasm` crate is version `0.15.0` and targets the Cozo-NG `0.15.0`
-engine, which adds configurable SQLite options and improves SQLite storage
-performance; the WebAssembly binding API is unchanged. See the
+The `cozo-ng-wasm` crate is version `0.18.0` and targets the Cozo-NG `0.18.0`
+engine and the RocksDB 9.11.2 adapter; the WebAssembly binding API is unchanged. See the
 [crate changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-lib-wasm/CHANGELOG.md).
 
 This crate provides Cozo-NG WebAssembly modules for browsers. If you are

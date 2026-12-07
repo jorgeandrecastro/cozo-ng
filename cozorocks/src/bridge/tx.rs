@@ -11,11 +11,13 @@ use std::ops::Deref;
 
 use cxx::*;
 
+use crate::bridge::db::RocksDb;
 use crate::bridge::ffi::*;
 use crate::bridge::iter::IterBuilder;
 
 pub struct TxBuilder {
     pub(crate) inner: UniquePtr<TxBridge>,
+    pub(crate) db: RocksDb,
 }
 
 pub struct PinSlice {
@@ -46,7 +48,10 @@ impl TxBuilder {
     #[inline]
     pub fn start(mut self) -> Tx {
         self.inner.pin_mut().start();
-        Tx { inner: self.inner }
+        Tx {
+            inner: self.inner,
+            _db: self.db,
+        }
     }
     #[inline]
     pub fn set_snapshot(mut self, val: bool) -> Self {
@@ -86,6 +91,7 @@ impl TxBuilder {
 
 pub struct Tx {
     pub(crate) inner: UniquePtr<TxBridge>,
+    pub(crate) _db: RocksDb,
 }
 
 impl Tx {
@@ -182,9 +188,10 @@ impl Tx {
         }
     }
     #[inline]
-    pub fn iterator(&self) -> IterBuilder {
+    pub fn iterator(&self) -> IterBuilder<'_> {
         IterBuilder {
             inner: self.inner.iterator(),
+            _marker: std::marker::PhantomData,
         }
         .auto_prefix_mode(true)
     }

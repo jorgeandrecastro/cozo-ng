@@ -5,6 +5,14 @@ community-maintained continuation of CozoDB; these are Cozo-NG releases, not
 upstream CozoDB releases. The package is `cozo-ng`, while the Rust library
 remains `cozo`.
 
+## 0.18.0
+
+### Changed
+
+- Aligned the engine with the unified Cozo-NG `0.18.0` release and the
+  `cozo-ng-rocks 0.18.0` adapter, which now builds RocksDB 9.11.2.
+- The public query API and storage formats are unchanged.
+
 ## 0.15.0
 
 ### Added

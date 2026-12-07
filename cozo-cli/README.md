@@ -4,9 +4,8 @@
 
 The command-line tool for [Cozo-NG](https://github.com/jorgeandrecastro/cozo-ng): one binary to query, import, export,
 back up and explore a database, **embedded or remote**, with the same commands.
-Version `0.5.0` targets the Cozo-NG `0.15.0` engine, which adds configurable
-SQLite options and improves SQLite storage performance; data cleaning is
-provided through `cozo-ng-cleaner 0.1.6`. See the
+Version `0.18.0` targets the Cozo-NG `0.18.0` engine and the
+`cozo-ng-cleaner 0.18.0` release. See the
 [CLI changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-cli/CHANGELOG.md).
 
 ```text

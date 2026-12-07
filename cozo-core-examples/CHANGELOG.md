@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.0
+
+- Updated the engine dependency to Cozo-NG `0.18.0`.
+- No example behavior changes. This crate remains internal and is not published.
+
 ## 0.2.4
 
 - Updated the engine dependency to Cozo-NG `0.15.0`.

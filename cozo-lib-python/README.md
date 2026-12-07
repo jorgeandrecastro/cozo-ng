@@ -7,16 +7,16 @@ embedded graph and vector database.
 
 | | |
 |---|---|
-| Rust crate | `cozo-ng-python` (`0.16.0`) |
+| Rust crate | `cozo-ng-python` (`0.18.0`) |
 | Python distribution | `cozo-ng` |
 | Python module | `cozo_embedded` |
-| Engine | Cozo-NG `0.15.0` |
+| Engine | Cozo-NG `0.18.0` |
 | Python | 3.9+ (stable ABI, `abi3-py39`) |
 
 See the [crate changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-lib-python/CHANGELOG.md).
 
-Cozo-NG `0.15.0` adds configurable SQLite options and improves SQLite storage
-performance; the Python binding API is unchanged.
+Cozo-NG `0.18.0` unifies the workspace versions and updates the RocksDB adapter
+to RocksDB 9.11.2; the Python binding API is unchanged.
 
 ## ⚠️ Compatibility
 

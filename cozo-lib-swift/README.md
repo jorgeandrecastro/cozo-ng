@@ -13,9 +13,8 @@ community-driven, with no guaranteed release or compatibility schedule.
 Contributions to build, test, document, or maintain a Swift integration are
 welcome.
 
-The `cozo-ng-swift` crate is version `0.15.0` and targets the Cozo-NG `0.15.0`
-engine, which adds configurable SQLite options and improves SQLite storage
-performance; the Swift binding API is unchanged. The CocoaPods package and
+The `cozo-ng-swift` crate is version `0.18.0` and targets the Cozo-NG `0.18.0`
+engine and the RocksDB 9.11.2 adapter; the Swift binding API is unchanged. The CocoaPods package and
 prebuilt archives described below remain upstream distributions, not Cozo-NG releases. See the
 [crate changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-lib-swift/CHANGELOG.md).
 

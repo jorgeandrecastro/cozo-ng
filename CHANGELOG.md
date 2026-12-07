@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.0
+
+### Changed
+
+- Unified every publishable workspace crate at `0.18.0`: engine `cozo-ng`,
+  RocksDB adapter `cozo-ng-rocks`, cleaner `cozo-ng-cleaner`, CLI
+  `cozo-ng-cli`, standalone server `cozo-ng-bin`, Python binding
+  `cozo-ng-python`, and the C/Java/Node.js/Swift/WASM bindings.
+- Updated `cozo-ng-rocks` to RocksDB 9.11.2 with a refreshed source list,
+  Linux/aarch64 build flags, and transaction bridge fixes for range
+  tombstones, column-family reads, option lifetime, and database keepalive.
+- The engine's public query API and existing database files remain compatible.
+
 ## 0.15.0
 
 ### Changed

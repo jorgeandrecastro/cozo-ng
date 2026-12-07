@@ -6,6 +6,10 @@ PyPI distribution.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.18.0] - 2026-12-07
+
+The engine dependency is Cozo-NG `0.18.0`. No Python binding API changes.
+
 ## [0.16.0] - 2026-11-29
 
 The engine dependency is Cozo-NG `0.15.0`. No Python binding API changes.

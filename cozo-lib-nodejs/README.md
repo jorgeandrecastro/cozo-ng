@@ -10,9 +10,8 @@ search. The Rust engine is the primary maintenance target; this Node.js
 binding is a community integration surface. Contributions to build, document,
 or maintain it are welcome.
 
-The `cozo-ng-node` crate is version `0.15.0` and targets the Cozo-NG `0.15.0`
-engine, which adds configurable SQLite options and improves SQLite storage
-performance; the Node.js binding API is unchanged. See the
+The `cozo-ng-node` crate is version `0.18.0` and targets the Cozo-NG `0.18.0`
+engine and the RocksDB 9.11.2 adapter; the Node.js binding API is unchanged. See the
 [crate changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-lib-nodejs/CHANGELOG.md).
 
 This document describes how to set up the Cozo module for use in NodeJS.

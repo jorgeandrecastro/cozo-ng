@@ -20,9 +20,10 @@ The standalone server is an optional way to run Cozo-NG. The project's primary
 maintenance target is the embedded Rust engine; the server is a Rust application
 built on that engine.
 
-The `cozo-ng-bin` crate is version `0.17.0` and targets the Cozo-NG `0.15.0`
-engine, which adds configurable SQLite options and improves SQLite storage
-performance. These changes do not alter the server's HTTP interface.
+The `cozo-ng-bin` crate is version `0.18.0` and targets the Cozo-NG `0.18.0`
+engine. The unified release keeps the engine's SQLite improvements and updates
+the RocksDB adapter to RocksDB 9.11.2. These changes do not alter the server's
+HTTP interface.
 
 The `0.14.0` release hardens the HTTP server: fixed token authentication,
 no more panic when an SSE client disconnects, blocking work moved off the async

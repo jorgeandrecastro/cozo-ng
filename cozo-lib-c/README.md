@@ -12,9 +12,8 @@ Rust crate is the primary supported interface. This C binding is a community
 integration surface; it may not have release parity with the Rust engine.
 Contributions to build, test, document, or maintain it are welcome.
 
-The `cozo-ng-c` crate is version `0.15.0` and targets the Cozo-NG `0.15.0`
-engine, which adds configurable SQLite options and improves SQLite storage
-performance. The C binding API is unchanged.
+The `cozo-ng-c` crate is version `0.18.0` and targets the Cozo-NG `0.18.0`
+engine and the RocksDB 9.11.2 adapter. The C binding API is unchanged.
 
 This does not imply a matching prebuilt C library release. See the
 [crate changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-lib-c/CHANGELOG.md).

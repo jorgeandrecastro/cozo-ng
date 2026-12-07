@@ -23,28 +23,7 @@ Options default_db_options()
     table_options.block_size = 16 * 1024;
     table_options.cache_index_and_filter_blocks = true;
     table_options.pin_l0_filter_and_index_blocks_in_cache = true;
-    table_options.format_version = 5;
-
-    auto table_factory = NewBlockBasedTableFactory(table_options);
-    options.table_factory.reset(table_factory);
-
-    return options;
-}
-
-ColumnFamilyOptions default_cf_options()
-{
-    ColumnFamilyOptions options = ColumnFamilyOptions();
-    options.bottommost_compression = kZSTD;
-    options.compression = kLZ4Compression;
-    options.level_compaction_dynamic_level_bytes = true;
-    options.compaction_pri = kMinOverlappingRatio;
-
-    BlockBasedTableOptions table_options;
-
-    table_options.block_size = 16 * 1024;
-    table_options.cache_index_and_filter_blocks = true;
-    table_options.pin_l0_filter_and_index_blocks_in_cache = true;
-    table_options.format_version = 5;
+    table_options.format_version = 6;
 
     auto table_factory = NewBlockBasedTableFactory(table_options);
     options.table_factory.reset(table_factory);
@@ -131,26 +110,27 @@ shared_ptr<RocksDbBridge> open_db(const DbOpts &opts, RocksDbStatus &status)
     // replacing them with a brand new default BlockBasedTableOptions.
     if (opts.use_bloom_filter || cache != nullptr)
     {
-        BlockBasedTableOptions table_options;
-        if (options.table_factory != nullptr)
+        auto *existing = options.table_factory != nullptr
+                             ? options.table_factory->GetOptions<BlockBasedTableOptions>()
+                             : nullptr;
+        // Do not silently replace a custom (non block-based) table factory from
+        // the options file with a default BlockBasedTableFactory.
+        if (options.table_factory == nullptr || existing != nullptr)
         {
-            auto *existing = options.table_factory->GetOptions<BlockBasedTableOptions>();
-            if (existing != nullptr)
+            BlockBasedTableOptions table_options =
+                existing != nullptr ? *existing : BlockBasedTableOptions();
+            if (opts.use_bloom_filter)
             {
-                table_options = *existing;
+                table_options.filter_policy.reset(
+                    NewBloomFilterPolicy(opts.bloom_filter_bits_per_key, false));
+                table_options.whole_key_filtering = opts.bloom_filter_whole_key_filtering;
             }
+            if (cache != nullptr)
+            {
+                table_options.block_cache = cache;
+            }
+            options.table_factory.reset(NewBlockBasedTableFactory(table_options));
         }
-        if (opts.use_bloom_filter)
-        {
-            table_options.filter_policy.reset(
-                NewBloomFilterPolicy(opts.bloom_filter_bits_per_key, false));
-            table_options.whole_key_filtering = opts.bloom_filter_whole_key_filtering;
-        }
-        if (cache != nullptr)
-        {
-            table_options.block_cache = cache;
-        }
-        options.table_factory.reset(NewBlockBasedTableFactory(table_options));
     }
 
     if (opts.use_capped_prefix_extractor)

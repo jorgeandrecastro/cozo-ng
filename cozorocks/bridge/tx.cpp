@@ -9,10 +9,10 @@
 
 void TxBridge::start() {
     if (odb != nullptr) {
-        Transaction *txn = odb->BeginTransaction(*w_opts, *o_tx_opts);
+        Transaction *txn = odb->BeginTransaction(w_opts, o_tx_opts);
         tx.reset(txn);
     } else if (tdb != nullptr) {
-        Transaction *txn = tdb->BeginTransaction(*w_opts, *p_tx_opts);
+        Transaction *txn = tdb->BeginTransaction(w_opts, p_tx_opts);
         tx.reset(txn);
     }
     assert(tx);

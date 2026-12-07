@@ -22,3 +22,7 @@ jobs:
       run: cargo build -p cozo-ng --release --verbose
     - name: Run tests
       run: cargo test -p cozo-ng --release --verbose
+    - name: Check RocksDB storage
+      run: cargo check -p cozo-ng --features storage-rocksdb --verbose
+    - name: Test RocksDB bridge
+      run: cargo test -p cozo-ng-rocks --verbose

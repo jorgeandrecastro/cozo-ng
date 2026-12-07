@@ -173,6 +173,41 @@ fn build_rocksdb() {
 
     config.include(".");
     config.define("NDEBUG", Some("1"));
+    config.cpp(true);
+
+    let is_linux = target.contains("linux") && !target.contains("android");
+    if is_linux {
+        // Feature probes mirrored from rocksdb/build_tools/build_detect_platform.
+        config.define("ROCKSDB_FALLOCATE_PRESENT", Some("1"));
+        config.define("ROCKSDB_MALLOC_USABLE_SIZE", Some("1"));
+        config.define("ROCKSDB_PTHREAD_ADAPTIVE_MUTEX", Some("1"));
+        config.define("ROCKSDB_RANGESYNC_PRESENT", Some("1"));
+        config.define("ROCKSDB_SCHED_GETCPU_PRESENT", Some("1"));
+        config.define("ROCKSDB_AUXV_GETAUXVAL_PRESENT", Some("1"));
+        config.flag_if_supported("-fno-builtin-memcmp");
+    }
+
+    if !target.contains("msvc") {
+        config.define("HAVE_ALIGNED_NEW", Some("1"));
+        config.flag_if_supported("-faligned-new");
+    }
+
+    // Enable the hardware CRC32C implementation on aarch64 Linux. RocksDB keeps
+    // a runtime check before using the instructions, so this is safe on CPUs
+    // without CRC/PMULL support.
+    if is_linux && (target.starts_with("aarch64") || target.starts_with("arm64")) {
+        if config
+            .is_flag_supported("-march=armv8-a+crc+crypto")
+            .unwrap_or(false)
+        {
+            config.flag("-march=armv8-a+crc+crypto");
+        } else if config
+            .is_flag_supported("-march=armv8-a+crc")
+            .unwrap_or(false)
+        {
+            config.flag("-march=armv8-a+crc");
+        }
+    }
 
     let mut lib_sources = include_str!("rocksdb_lib_sources.txt")
         .trim()
@@ -334,7 +369,6 @@ fn build_rocksdb() {
 
     config.file("build_version.cc");
 
-    config.cpp(true);
     config.flag_if_supported("-std=c++17");
     config.compile("librocksdb.a");
 }

@@ -36,31 +36,31 @@
 8. [Links](#Links)
 9. [Licensing and contributing](#Licensing-and-contributing)
 
-## 🚀 Current release: v0.15
+## 🚀 Current release: v0.18
 
 Cozo-NG resumes maintenance from the upstream `v0.7.6` codebase. Version
 `0.8.0` refreshed the Rust workspace and moved it to edition 2024 while
-retaining the `cozo` library name. Version `0.15.0` continues this independent
-maintenance with a Rust-first focus on the embedded engine and its use as a
-data layer for AI agents and GraphRAG.
+retaining the `cozo` library name. Version `0.18.0` unifies every publishable
+workspace crate at the same version and continues the Rust-first focus on the
+embedded engine and its use as a data layer for AI agents and GraphRAG.
 
-The `0.15.0` engine adds configurable SQLite options and improves SQLite
-storage performance. Existing database files remain compatible, and the
-public query API is unchanged. See the [engine changelog](cozo-core/CHANGELOG.md)
-for details.
+The `0.18.0` engine keeps the configurable SQLite options and SQLite storage
+improvements from `0.15.0`; the RocksDB adapter now builds RocksDB 9.11.2.
+Existing database files remain compatible, and the public query API is
+unchanged. See the [engine changelog](cozo-core/CHANGELOG.md) for details.
 
 The versions in this workspace are:
 
 | Component | Crate | Version |
 |---|---|---|
-| Engine | `cozo-ng` | `0.15.0` |
-| CLI | `cozo-ng-cli` | `0.5.0` |
-| Standalone server | `cozo-ng-bin` | `0.17.0` |
-| Cleaner | `cozo-ng-cleaner` | `0.1.6` |
-| RocksDB adapter | `cozo-ng-rocks` | `0.8.0` |
-| Python binding | `cozo-ng-python` | `0.16.0` |
-| C, Java, Node.js, Swift, WebAssembly bindings | `cozo-ng-c`, `cozo-ng-java`, `cozo-ng-node`, `cozo-ng-swift`, `cozo-ng-wasm` | `0.15.0` each |
-| Internal examples | `cozo-core-examples` | `0.2.4` |
+| Engine | `cozo-ng` | `0.18.0` |
+| CLI | `cozo-ng-cli` | `0.18.0` |
+| Standalone server | `cozo-ng-bin` | `0.18.0` |
+| Cleaner | `cozo-ng-cleaner` | `0.18.0` |
+| RocksDB adapter | `cozo-ng-rocks` | `0.18.0` |
+| Python binding | `cozo-ng-python` | `0.18.0` |
+| C, Java, Node.js, Swift, WebAssembly bindings | `cozo-ng-c`, `cozo-ng-java`, `cozo-ng-node`, `cozo-ng-swift`, `cozo-ng-wasm` | `0.18.0` each |
+| Internal examples | `cozo-core-examples` | `0.18.0` |
 
 These are workspace crate versions; they do not imply that matching packages,
 prebuilt binaries, or Docker images have already been published.
@@ -237,10 +237,10 @@ Add `cozo-ng` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-cozo = { package = "cozo-ng", version = "0.14.0" }
+cozo = { package = "cozo-ng", version = "0.18.0" }
 ```
 
-This dependency resolves from crates.io once `0.14.0` is published. To use
+This dependency resolves from crates.io once `0.18.0` is published. To use
 this workspace checkout before publication, add
 `path = "/path/to/cozo-ng/cozo-core"` to the dependency.
 
@@ -270,7 +270,7 @@ are welcome.
 Python, Java, Swift, Node.js, WebAssembly, C, and other non-Rust bindings are not current core-maintenance priorities. The original upstream packages may not contain Cozo-NG changes. Please coordinate with the project if you would like to contribute or take responsibility for one of these bindings. In the meantime, the [Docker image](#Run-with-Docker) gives any language access to the engine over HTTP.
 
 The [Python binding](./cozo-lib-python/README.md) is crate `cozo-ng-python`
-(`0.16.0`) and targets the Cozo-NG `0.15.0` engine. Its PyPI distribution is
+(`0.18.0`) and targets the Cozo-NG `0.18.0` engine. Its PyPI distribution is
 named `cozo-ng`, while its importable module remains `cozo_embedded`; install it
 with `python -m pip install cozo-ng`. That command installs the version
 available on PyPI, which may not yet match the workspace. Python 3.9+ is
@@ -296,7 +296,7 @@ cargo install cozo-ng-cli
 ```
 
 This installs the version available on crates.io, which may not yet be the
-workspace's `0.4.0`. To install the workspace version from a checkout, run
+workspace's `0.18.0`. To install the workspace version from a checkout, run
 `cargo install --path cozo-cli` from the repository root.
 
 By default, the CLI includes SQLite, graph algorithms, and the data cleaner. It can use in-memory,
@@ -338,7 +338,7 @@ database as a Rust library:
 
 ```toml
 [dependencies]
-cozo-ng-cleaner = "0.1.5"
+cozo-ng-cleaner = "0.18.0"
 ```
 
 See the [cleaner guide](./cozo-cleaner/README.md) for all pipeline steps and
@@ -356,7 +356,7 @@ The Docker image packages `cozo-bin`, the standalone Cozo-NG server, with the Ro
 
 The image is named `cozo-bin` on purpose: it contains the standalone server executable, not the Rust library. The embedded library is distributed as the `cozo-ng` crate on crates.io.
 
-The workspace's `cozo-ng-bin` `0.17.0` targets the `0.15.0` engine. Server
+The workspace's `cozo-ng-bin` `0.18.0` targets the `0.18.0` engine. Server
 version `0.14.0` hardened operation without changing HTTP routes: it fixed
 token authentication and disconnected SSE handling, expires idle multi-statement
 transactions after 300 seconds by default, and limits request bodies to 512 MiB

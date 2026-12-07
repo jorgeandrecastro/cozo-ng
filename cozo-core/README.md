@@ -27,7 +27,7 @@ The published package is named `cozo-ng`, while the Rust library name remains `c
 
 ```toml
 [dependencies]
-cozo = { package = "cozo-ng", version = "0.15" }
+cozo = { package = "cozo-ng", version = "0.18" }
 ```
 
 Requires a Rust toolchain that supports the 2024 edition (Rust 1.85 or later).
@@ -174,7 +174,7 @@ cargo +nightly bench -p cozo-ng --features nightly-benchmarks --bench stored_wri
 
 ## Release notes
 
-Version `0.15.0` adds `SqliteOptions` and `new_cozo_sqlite_with_options` and hardens the SQLite backend, while preserving the public query API. Version `0.14.0` added configurable shared RocksDB block cache sizing and atomic write batches. See the [changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-core/CHANGELOG.md) for details.
+Version `0.18.0` aligns the engine with the unified workspace release and the RocksDB 9.11.2 adapter, while preserving the public query API. Version `0.15.0` added `SqliteOptions` and `new_cozo_sqlite_with_options` and hardened the SQLite backend. Version `0.14.0` added configurable shared RocksDB block cache sizing and atomic write batches. See the [changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-core/CHANGELOG.md) for details.
 
 ## Contributing
 

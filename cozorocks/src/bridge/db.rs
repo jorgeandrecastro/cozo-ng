@@ -150,6 +150,7 @@ impl RocksDb {
     pub fn transact(&self) -> TxBuilder {
         TxBuilder {
             inner: self.inner.transact(),
+            db: self.clone(),
         }
     }
     #[inline]

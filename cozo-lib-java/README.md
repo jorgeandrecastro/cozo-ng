@@ -10,9 +10,8 @@ search. Maintenance focuses on the embedded Rust engine; this JNI binding is
 a community integration surface and may not have release parity with the Rust
 crate. Contributions to build, test, document, or maintain it are welcome.
 
-The `cozo-ng-java` crate is version `0.15.0` and targets the Cozo-NG `0.15.0`
-engine, which adds configurable SQLite options and improves SQLite storage
-performance. The Java binding API is unchanged. Java/JVM packages and binaries
+The `cozo-ng-java` crate is version `0.18.0` and targets the Cozo-NG `0.18.0`
+engine and the RocksDB 9.11.2 adapter. The Java binding API is unchanged. Java/JVM packages and binaries
 linked below are separate upstream distributions, not Cozo-NG releases. See the
 [crate changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-lib-java/CHANGELOG.md).
 

@@ -245,7 +245,7 @@ impl<'s> StoreTx<'s> for RocksDbTx {
         &'a self,
         lower: &[u8],
         upper: &[u8],
-    ) -> Box<dyn Iterator<Item = Result<Tuple>>>
+    ) -> Box<dyn Iterator<Item = Result<Tuple>> + 'a>
     where
         's: 'a,
     {
@@ -277,7 +277,7 @@ impl<'s> StoreTx<'s> for RocksDbTx {
         &'a self,
         lower: &[u8],
         upper: &[u8],
-    ) -> Box<dyn Iterator<Item = Result<(Vec<u8>, Vec<u8>)>>>
+    ) -> Box<dyn Iterator<Item = Result<(Vec<u8>, Vec<u8>)>> + 'a>
     where
         's: 'a,
     {
@@ -321,13 +321,13 @@ impl<'s> StoreTx<'s> for RocksDbTx {
     }
 }
 
-pub(crate) struct RocksDbIterator {
-    inner: DbIter,
+pub(crate) struct RocksDbIterator<'a> {
+    inner: DbIter<'a>,
     started: bool,
     upper_bound: Vec<u8>,
 }
 
-impl RocksDbIterator {
+impl<'a> RocksDbIterator<'a> {
     #[inline]
     fn next_inner(&mut self) -> Result<Option<Tuple>> {
         if self.started {
@@ -349,7 +349,7 @@ impl RocksDbIterator {
     }
 }
 
-impl Iterator for RocksDbIterator {
+impl<'a> Iterator for RocksDbIterator<'a> {
     type Item = Result<Tuple>;
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
@@ -357,14 +357,14 @@ impl Iterator for RocksDbIterator {
     }
 }
 
-pub(crate) struct RocksDbSkipIterator {
-    inner: DbIter,
+pub(crate) struct RocksDbSkipIterator<'a> {
+    inner: DbIter<'a>,
     upper_bound: Vec<u8>,
     next_bound: Vec<u8>,
     valid_at: ValidityTs,
 }
 
-impl RocksDbSkipIterator {
+impl<'a> RocksDbSkipIterator<'a> {
     #[inline]
     fn next_inner(&mut self) -> Result<Option<Tuple>> {
         loop {
@@ -388,7 +388,7 @@ impl RocksDbSkipIterator {
     }
 }
 
-impl Iterator for RocksDbSkipIterator {
+impl<'a> Iterator for RocksDbSkipIterator<'a> {
     type Item = Result<Tuple>;
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
@@ -396,13 +396,13 @@ impl Iterator for RocksDbSkipIterator {
     }
 }
 
-pub(crate) struct RocksDbIteratorRaw {
-    inner: DbIter,
+pub(crate) struct RocksDbIteratorRaw<'a> {
+    inner: DbIter<'a>,
     started: bool,
     upper_bound: Vec<u8>,
 }
 
-impl RocksDbIteratorRaw {
+impl<'a> RocksDbIteratorRaw<'a> {
     #[inline]
     fn next_inner(&mut self) -> Result<Option<(Vec<u8>, Vec<u8>)>> {
         if self.started {
@@ -424,7 +424,7 @@ impl RocksDbIteratorRaw {
     }
 }
 
-impl Iterator for RocksDbIteratorRaw {
+impl<'a> Iterator for RocksDbIteratorRaw<'a> {
     type Item = Result<(Vec<u8>, Vec<u8>)>;
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
