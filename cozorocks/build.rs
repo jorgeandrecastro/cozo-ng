@@ -30,8 +30,10 @@ fn main() {
     if target.contains("msvc") {
         builder.flag_if_supported("-EHsc");
         builder.flag_if_supported("-std:c++17");
+        builder.flag_if_supported("/FIcstdint");
     } else {
         builder.flag(&cxx_standard());
+        builder.flag_if_supported("-include").flag_if_supported("cstdint");
         builder.define("HAVE_UINT128_EXTENSION", Some("1"));
         builder.flag("-Wsign-compare");
         builder.flag("-Wshadow");
@@ -348,8 +350,10 @@ fn build_rocksdb() {
     if target.contains("msvc") {
         config.flag("-EHsc");
         config.flag("-std:c++17");
+        config.flag_if_supported("/FIcstdint");
     } else {
         config.flag(&cxx_standard());
+        config.flag_if_supported("-include").flag_if_supported("cstdint");
         // matches the flags in CMakeLists.txt from rocksdb
         config.define("HAVE_UINT128_EXTENSION", Some("1"));
         config.flag("-Wsign-compare");
