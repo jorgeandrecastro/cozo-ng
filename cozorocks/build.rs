@@ -33,7 +33,8 @@ fn main() {
         builder.flag_if_supported("/FIcstdint");
     } else {
         builder.flag(&cxx_standard());
-        builder.flag_if_supported("-include").flag_if_supported("cstdint");
+        builder.flag("-include");
+        builder.flag("cstdint");
         builder.define("HAVE_UINT128_EXTENSION", Some("1"));
         builder.flag("-Wsign-compare");
         builder.flag("-Wshadow");
@@ -353,7 +354,8 @@ fn build_rocksdb() {
         config.flag_if_supported("/FIcstdint");
     } else {
         config.flag(&cxx_standard());
-        config.flag_if_supported("-include").flag_if_supported("cstdint");
+        config.flag("-include");
+        config.flag("cstdint");
         // matches the flags in CMakeLists.txt from rocksdb
         config.define("HAVE_UINT128_EXTENSION", Some("1"));
         config.flag("-Wsign-compare");
