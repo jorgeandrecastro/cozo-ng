@@ -6,6 +6,38 @@ PyPI distribution.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.19.0] - 2026-12-14
+
+The engine dependency stays at Cozo-NG `0.18.0`.
+
+### Added
+- Typed exceptions: `CozoError` (with `.diagnostics`, `.display`, `.query`
+  attributes, `args[0]` unchanged) and `DatabaseClosedError` for operations
+  on a closed database.
+- Context-manager support for `CozoDbPy` (closes on exit) and `CozoDbMulTx`
+  (commits on clean exit, aborts on exception), plus `closed` property,
+  `__repr__`, and module `__version__`.
+- `get_fixed_rules()` / `list_fixed_rules()`.
+- `register_callback(..., capacity=None)` to bound the pending-event queue;
+  callback threads are now joined on unregister/close.
+- Python conversions in: `uuid.UUID`, `set`/`frozenset`, `memoryview`, and
+  NumPy/`array.array` values (1-D float arrays become vectors).
+- `os.PathLike` database/backup paths and dict `options` in the constructor.
+- Default arguments: `CozoDbPy()` opens an in-memory database;
+  `run_script(query, params=None, immutable=False)` on both database and
+  transaction; `eval_expressions`/`variables` params are optional.
+
+### Changed
+- **Breaking:** fixed-rule callbacks now receive full named-rows dicts
+  (headers included, previously dropped) instead of bare row lists as
+  inputs, and may return a named-rows dict or a `(headers, rows)` tuple;
+  bare row lists remain accepted as return values.
+- Dict (JSON) keys must now be strings; non-string keys raise `TypeError`
+  instead of being silently stringified.
+
+### Fixed
+- `backup`, `restore` and `import_from_backup` accept `Path` objects.
+
 ## [0.18.0] - 2026-12-07
 
 The engine dependency is Cozo-NG `0.18.0`. No Python binding API changes.

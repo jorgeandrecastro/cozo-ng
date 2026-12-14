@@ -7,7 +7,7 @@ embedded graph and vector database.
 
 | | |
 |---|---|
-| Rust crate | `cozo-ng-python` (`0.18.0`) |
+| Rust crate | `cozo-ng-python` (`0.19.0`) |
 | Python distribution | `cozo-ng` |
 | Python module | `cozo_embedded` |
 | Engine | Cozo-NG `0.18.0` |
@@ -15,8 +15,11 @@ embedded graph and vector database.
 
 See the [crate changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-lib-python/CHANGELOG.md).
 
-Cozo-NG `0.18.0` unifies the workspace versions and updates the RocksDB adapter
-to RocksDB 9.11.2; the Python binding API is unchanged.
+`0.19.0` keeps the Cozo-NG `0.18.0` engine and adds context managers, typed
+exceptions (`CozoError`, `DatabaseClosedError`), default arguments,
+`PathLike`/dict constructor options, and `uuid`/`set`/`memoryview`/NumPy
+conversions. One breaking change: fixed-rule callbacks now receive full
+named-rows dicts (headers included) instead of bare row lists as inputs.
 
 ## ⚠️ Compatibility
 
@@ -39,10 +42,13 @@ engine's request utilities (`compact` + `storage-rocksdb`).
 ```python
 from cozo_embedded import CozoDbPy
 
-db = CozoDbPy("mem", "", "{}")
-result = db.run_script("?[x] <- [[1], [2]]", {}, False)
-print(result["headers"], result["rows"])
+with CozoDbPy() as db:  # in-memory database; engine/path/options are optional
+    result = db.run_script("?[x] <- [[1], [2]]")
+    print(result["headers"], result["rows"])
 ```
+
+`CozoDbPy(engine="mem", path=None, options=None)` accepts a `pathlib.Path`
+(or any `os.PathLike`) path and `options` as a JSON string, a dict, or `None`.
 
 ## API overview
 
@@ -50,27 +56,32 @@ print(result["headers"], result["rows"])
 
 | Method | Description |
 |---|---|
-| `run_script(query, params, immutable)` | Runs a script and returns `{"headers", "rows", "next"}`. |
+| `run_script(query, params=None, immutable=False)` | Runs a script and returns `{"headers", "rows", "next"}`. |
 | `multi_transact(write)` | Opens a multi-statement transaction (`CozoDbMulTx`). |
-| `register_callback(rel, callback)` | Calls `callback(op, new_rows, old_rows)` on relation changes. Returns an id. |
-| `unregister_callback(id)` | Removes a callback. Returns `False` if closed or unknown. |
-| `register_fixed_rule(name, arity, callback)` | Registers a Python fixed rule: `callback(inputs, options) -> rows`. |
-| `unregister_fixed_rule(name)` | Removes a fixed rule. |
+| `register_callback(rel, callback, capacity=None)` | Calls `callback(op, new_rows, old_rows)` on relation changes. `capacity` bounds the pending-event queue. Returns an id. |
+| `unregister_callback(id)` | Removes a callback (and joins its thread). Returns `False` if closed or unknown. |
+| `register_fixed_rule(name, arity, callback)` | Registers a Python fixed rule: `callback(inputs, options)`. `inputs` are full named-rows dicts (`headers` included). The callback may return rows, a `(headers, rows)` tuple, or a named-rows dict. |
+| `unregister_fixed_rule(name)` / `get_fixed_rules()` / `list_fixed_rules()` | Removes a fixed rule / lists registered fixed-rule names. |
 | `export_relations(relations)` / `import_relations(data)` | Export or import relations as named rows. |
-| `backup(path)` / `restore(path)` / `import_from_backup(path, relations)` | Backup and restore. |
+| `backup(path)` / `restore(path)` / `import_from_backup(path, relations)` | Backup and restore. `path` accepts `str` or `os.PathLike`. |
 | `close()` | Closes the database. Returns `True` if it was open. |
+| `closed` (property) | Whether the database has been closed. |
 
-Once closed, every method except `unregister_callback` and `close` raises an
-exception with the message `database closed`.
+`CozoDbPy` is a context manager: leaving the `with` block closes the
+database. Once closed, every method except `unregister_callback` and `close`
+raises `DatabaseClosedError` (a subclass of `CozoError`).
 
 ### `CozoDbMulTx`
 
-`run_script(query, params)`, `commit()`, `abort()`.
+`run_script(query, params=None)`, `commit()`, `abort()`. Also a context
+manager: commits on clean exit, aborts if the block raises.
 
 ### Module functions
 
-- `eval_expressions(query, params, bindings)`: evaluates an expression.
-- `variables(query, params)`: returns the set of variables used by a query.
+- `eval_expressions(query, params=None, bindings=None)`: evaluates an expression.
+- `variables(query, params=None)`: returns the set of variables used by a query.
+- `CozoError`, `DatabaseClosedError`: exception types (see Errors).
+- `__version__`: binding version.
 
 ## Type mapping
 
@@ -81,20 +92,26 @@ exception with the message `database closed`.
 | `int` | `Int` (signed 64-bit) |
 | `float` | `Float` |
 | `str` | `String` |
-| `bytes`, `bytearray` | `Bytes` |
+| `bytes`, `bytearray`, `memoryview` | `Bytes` |
 | `list`, `tuple` | `List` |
-| `dict` | `Json` |
+| `set`, `frozenset` | `Set` |
+| `dict` (string keys only) | `Json` |
+| `uuid.UUID` | `Uuid` |
+| 1-D float NumPy array / `array.array('d'/'f')` | `Vec` |
+| other NumPy arrays | `List` (via `tolist()`) |
 
 - Integers outside the signed 64-bit range raise `ValueError`.
-- Unsupported types raise `TypeError`.
+- Unsupported types and non-string dict keys raise `TypeError`.
 - On the way back, UUIDs and regexes are returned as `str`, validities as
-  `[timestamp, is_assert]`, and vectors as lists of floats.
+  `[timestamp, is_assert]`, sets as lists, and vectors as lists of floats.
 
 ## Errors
 
-Errors raised by a query are `Exception` instances whose first argument
-(`e.args[0]`) is the decoded JSON diagnostics. Other errors (closed database,
-I/O, backup) carry a plain text message.
+All binding errors derive from `CozoError`. Query errors carry the decoded
+JSON diagnostics as their first argument (`e.args[0]`), also available as
+`e.diagnostics`, with `e.display` and `e.query` convenience attributes.
+Operations on a closed database raise `DatabaseClosedError`. Other errors
+(I/O, backup) carry a plain text message.
 
 ## Examples
 
@@ -103,12 +120,10 @@ I/O, backup) carry a plain text message.
 ```python
 from cozo_embedded import CozoDbPy
 
-db = CozoDbPy("mem", "", "{}")
-
-tx = db.multi_transact(True)
-tx.run_script(":create t {id: Int => v: String}", {})
-tx.run_script("?[id, v] <- [[1, 'a']] :put t {id => v}", {})
-tx.commit()
+with CozoDbPy() as db, db.multi_transact(True) as tx:
+    tx.run_script(":create t {id: Int => v: String}")
+    tx.run_script("?[id, v] <- [[1, 'a']] :put t {id => v}")
+# committed on clean exit; an exception inside the block aborts instead
 ```
 
 ### Callbacks
@@ -126,19 +141,28 @@ db.unregister_callback(cb_id)
 
 ```python
 def double(inputs, options):
-    return [[row[0] * 2] for row in inputs[0]]
+    # inputs are full named-rows dicts, headers included
+    return {"headers": ["y"], "rows": [[row[0] * 2] for row in inputs[0]["rows"]]}
 
 db.register_fixed_rule("Double", 1, double)
-db.run_script("?[y] <~ Double(*t[id, v])", {}, True)
+db.run_script("?[y] <~ Double(*t[id, v])", immutable=True)
 ```
+
+Returning a bare list of rows (legacy form) also works; the first input's
+headers are then used.
 
 ### Error handling
 
 ```python
+from cozo_embedded import CozoError
+
 try:
-    db.run_script("?[x] <- bad", {}, True)
-except Exception as e:
-    print(e.args[0])  # decoded JSON diagnostics
+    db.run_script("?[x] <- bad", immutable=True)
+except CozoError as e:
+    print(e.args[0])     # decoded JSON diagnostics
+    print(e.diagnostics) # same payload
+    print(e.display)     # human-readable rendering
+    print(e.query)       # the offending script
 ```
 
 ## Building from source

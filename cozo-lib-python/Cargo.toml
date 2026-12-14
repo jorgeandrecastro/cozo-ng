@@ -1,6 +1,6 @@
 [package]
 name = "cozo-ng-python"
-version = "0.18.0"
+version = "0.19.0"
 edition = "2024"
 rust-version = "1.85"
 description = "The Embedded Graph + Vector Database for AI Agents & GraphRAG in Python"
@@ -35,3 +35,5 @@ cozo = { package = "cozo-ng", version = "0.18", path = "../cozo-core", default-f
 pyo3 = { version = "0.22.6", features = ["extension-module", "abi3", "abi3-py39", "gil-refs"] }
 miette = "7.6"
 serde_json = "1.0"
+ndarray = "0.17"
+uuid = "1.29"
