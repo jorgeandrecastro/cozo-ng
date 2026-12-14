@@ -27,7 +27,7 @@ The published package is named `cozo-ng`, while the Rust library name remains `c
 
 ```toml
 [dependencies]
-cozo = { package = "cozo-ng", version = "0.18" }
+cozo = { package = "cozo-ng", version = "0.19" }
 ```
 
 Requires a Rust toolchain that supports the 2024 edition (Rust 1.85 or later).
@@ -69,8 +69,8 @@ For the query language itself (CozoScript), see the [CozoDB documentation](https
 | Backend | Cargo feature | Concurrency | Notes |
 |---|---|---|---|
 | In-memory | always available | single process | Not persistent. |
-| SQLite | `storage-sqlite` (default) | concurrent readers, single writer | Easy to compile, very low resource usage. Required for backup and restore. |
-| RocksDB | `storage-rocksdb` | high | Best performance under concurrency; longer compile times and higher resource usage. |
+| SQLite | `storage-sqlite` (default) | concurrent readers, single writer | Easy to compile, very low resource usage. Backup file format for non-RocksDB engines. |
+| RocksDB | `storage-rocksdb` | high | Best performance under concurrency; longer compile times and higher resource usage. Native checkpoint backups. |
 | Sled, TiKV | `storage-sled`, `storage-tikv` | – | Experimental. No time travel. |
 
 ### SQLite tuning
@@ -174,7 +174,7 @@ cargo +nightly bench -p cozo-ng --features nightly-benchmarks --bench stored_wri
 
 ## Release notes
 
-Version `0.18.0` aligns the engine with the unified workspace release and the RocksDB 9.11.2 adapter, while preserving the public query API. Version `0.15.0` added `SqliteOptions` and `new_cozo_sqlite_with_options` and hardened the SQLite backend. Version `0.14.0` added configurable shared RocksDB block cache sizing and atomic write batches. See the [changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-core/CHANGELOG.md) for details.
+Version `0.19.0` adds `run_script_with_options`, prepared scripts, row iteration and paged relation scans, `::stats`/`Db::stats`, structured errors (`CozoErrorInfo`), and native RocksDB checkpoint backups. Version `0.18.0` aligned the engine with the unified workspace release and the RocksDB 9.11.2 adapter, while preserving the public query API. Version `0.15.0` added `SqliteOptions` and `new_cozo_sqlite_with_options` and hardened the SQLite backend. Version `0.14.0` added configurable shared RocksDB block cache sizing and atomic write batches. See the [changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-core/CHANGELOG.md) for details.
 
 ## Contributing
 

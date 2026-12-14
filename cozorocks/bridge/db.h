@@ -168,6 +168,20 @@ struct RocksDbBridge
         write_status(s, status);
     }
 
+    // Creates a hard-link checkpoint of the base DB (with WAL flush) at `path`.
+    // `path` must not already exist as a RocksDB checkpoint directory.
+    void checkpoint(rust::Str path, RocksDbStatus &status) const
+    {
+        Checkpoint *checkpoint = nullptr;
+        auto s = Checkpoint::Create(get_base_db(), &checkpoint);
+        if (s.ok())
+        {
+            s = checkpoint->CreateCheckpoint(string(path));
+            delete checkpoint;
+        }
+        write_status(s, status);
+    }
+
     DB *get_base_db() const
     {
         return db->GetBaseDB();

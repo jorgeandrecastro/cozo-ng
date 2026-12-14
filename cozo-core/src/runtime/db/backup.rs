@@ -24,9 +24,17 @@ use crate::storage::Storage;
 use super::{Db, ImportIntoIndex};
 
 impl<'s, S: Storage<'s>> Db<S> {
-    /// Backup the running database into an Sqlite file
+    /// Backup the running database.
+    ///
+    /// Engines with native checkpoint support (RocksDB) write a checkpoint
+    /// directory to `out_file` (created if needed), which can be opened
+    /// directly as a new database at that path. Other engines write an
+    /// Sqlite backup file and require the `storage-sqlite` feature.
     #[allow(unused_variables)]
     pub fn backup_db(&'s self, out_file: impl AsRef<Path>) -> Result<()> {
+        if self.db.supports_checkpoint() {
+            return self.db.checkpoint_backup(out_file.as_ref());
+        }
         #[cfg(feature = "storage-sqlite")]
         {
             let sqlite_db = crate::new_cozo_sqlite(out_file)?;
@@ -91,7 +99,7 @@ impl<'s, S: Storage<'s>> Db<S> {
         {
             let rel_names = relations.iter().map(SmartString::from).collect_vec();
             let locks = self.obtain_relation_locks(rel_names.iter());
-            let _guards = locks.iter().map(|l| l.read().unwrap()).collect_vec();
+            let _guards = locks.iter().map(|l| l.read().unwrap_or_else(|e| e.into_inner())).collect_vec();
 
             let source_db = crate::new_cozo_sqlite(in_file)?;
             let mut src_tx = source_db.transact()?;

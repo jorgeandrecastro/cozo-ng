@@ -183,6 +183,18 @@ impl RocksDb {
             Err(status)
         }
     }
+    /// Creates a hard-link checkpoint of the database at `path`, flushing
+    /// the WAL and memtables first. `path` is created as a RocksDB
+    /// checkpoint directory.
+    pub fn checkpoint(&self, path: &str) -> Result<(), RocksDbStatus> {
+        let mut status = RocksDbStatus::default();
+        self.inner.checkpoint(path, &mut status);
+        if status.is_ok() {
+            Ok(())
+        } else {
+            Err(status)
+        }
+    }
     /// Creates an empty write batch bound to this database.
     pub fn new_write_batch(&self) -> WriteBatch {
         WriteBatch {

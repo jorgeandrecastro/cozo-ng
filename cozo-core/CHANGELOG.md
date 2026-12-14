@@ -5,6 +5,56 @@ community-maintained continuation of CozoDB; these are Cozo-NG releases, not
 upstream CozoDB releases. The package is `cozo-ng`, while the Rust library
 remains `cozo`.
 
+## 0.19.0
+
+### Added
+
+- `run_script_with_options` (on `Db` and `DbInstance`): caller-provided
+  `QueryOutOptions` (limit, offset, timeout, sleep, sorters) overriding
+  `:limit`-style script options, plus `run_script_read_only` on `DbInstance`.
+- Prepared scripts: `prepare_script` / `run_prepared` with the new
+  `PreparedScript` type parse once and execute repeatedly (parameters and
+  fixed rules are captured at prepare time).
+- Iteration helpers: `run_script_iter` (flattened row iterator over all
+  result sets) and `scan_relation_chunk` (paged stored-relation scans in
+  export order, without materializing the whole relation in the caller).
+- Statistics: `Db::stats` / `DbInstance::stats`, `StorageStats` with a
+  `Storage::stats` trait method (cheap counts for mem/SQLite, `None` where
+  counting would need a full scan), and a `::stats` sys-op.
+- Structured errors: `CozoErrorInfo` + `format_error_info`, and
+  `DbInstance::run_script_structured` returning the stable diagnostic
+  `code`, `message`, `display` and `severity` without parsing JSON.
+- RocksDB native checkpoint backup: `backup_db` on RocksDB writes a
+  checkpoint directory (openable directly as a new database) via the new
+  `cozorocks::RocksDb::checkpoint`; `restore_backup` on a checkpoint path
+  now explains this instead of failing obscurely.
+- Stable criterion benchmark `stored_write_criterion` (the nightly
+  `test`-based benches remain), new `new_apis`/`fuzz_lite` integration tests,
+  and a CI features matrix (RocksDB tests, sled/TiKV/newrocksdb checks,
+  benchmark smoke test).
+
+### Changed
+
+- SQLite `::compact` now returns an explicit "not supported" error instead
+  of silently succeeding (SQLite reclaims deleted space itself; use
+  `VACUUM` on the file manually if needed).
+- `backup_db` on RocksDB now prefers the native checkpoint over the SQLite
+  copy when RocksDB storage is in use.
+
+### Fixed
+
+- Parser panic (`unreachable!`) on `%return` with inline query clauses;
+  they now parse and execute correctly.
+- Lock poisoning no longer cascades into panics: lock acquisitions in the
+  engine recover the guard instead (55 sites).
+
+### Notes
+
+- Vector quantization (int8/PQ) and a native RocksDB `MultiGet` bridge were
+  evaluated for this release and deferred: both need dedicated design work
+  (on-disk format / index dtype compatibility for quantization; CXX bridge
+  surface for batch reads) rather than a safe increment here.
+
 ## 0.18.0
 
 ### Changed

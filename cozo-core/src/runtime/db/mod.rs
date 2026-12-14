@@ -30,6 +30,7 @@ use smartstring::{LazyCompact, SmartString};
 use thiserror::Error;
 
 use crate::data::functions::current_validity;
+use crate::data::program::{InputProgram, QueryOutOptions};
 use crate::data::tuple::{Tuple, TupleT};
 use crate::data::value::{DataValue, ValidityTs};
 use crate::fixed_rule::DEFAULT_FIXED_RULES;
@@ -53,6 +54,45 @@ pub(crate) use running::{seconds_since_the_epoch, RunningQueryCleanup, RunningQu
 #[derive(serde_derive::Serialize, serde_derive::Deserialize)]
 pub struct DbManifest {
     pub storage_version: u64,
+}
+
+/// Runtime statistics snapshot for a database, as returned by
+/// [`Db::stats`] and the `::stats` sys-op.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DbStats {
+    /// Storage-level statistics.
+    pub storage: crate::storage::StorageStats,
+    /// Number of single programs executed since the database was opened.
+    pub queries_executed: u64,
+    /// Number of queries currently running.
+    pub running_queries: usize,
+    /// Number of registered fixed rules (built-in and custom).
+    pub fixed_rules: usize,
+    /// Number of registered change callbacks.
+    pub callbacks: usize,
+}
+
+/// A CozoScript parsed once, ready to be executed repeatedly.
+///
+/// Created by [`Db::prepare_script`]. The parameter values and the set of
+/// fixed rules are captured at prepare time: re-prepare to change either.
+/// `NOW` validity atoms in the query are also captured at prepare time,
+/// while mutation validities are stamped afresh on every run.
+#[derive(Debug, Clone)]
+pub struct PreparedScript {
+    source: String,
+    script: CozoScript,
+}
+
+impl PreparedScript {
+    /// The script source this prepared script was parsed from.
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+    /// The parsed script AST.
+    pub fn script(&self) -> &CozoScript {
+        &self.script
+    }
 }
 
 /// Whether a script is mutable or immutable.
@@ -128,7 +168,22 @@ impl<'s, S: Storage<'s>> Db<S> {
 
     /// This returns the set of fixed rule implementations for this specific backend.
     pub fn get_fixed_rules(&'s self) -> BTreeMap<String, Arc<Box<dyn FixedRule>>> {
-        return self.fixed_rules.read().unwrap().clone();
+        return self.fixed_rules.read().unwrap_or_else(|e| e.into_inner()).clone();
+    }
+
+    /// Snapshot of runtime statistics for this database.
+    pub fn stats(&'s self) -> Result<DbStats> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let callbacks = self.event_callbacks.read().unwrap_or_else(|e| e.into_inner()).0.len();
+        #[cfg(target_arch = "wasm32")]
+        let callbacks = 0;
+        Ok(DbStats {
+            storage: self.db.stats()?,
+            queries_executed: self.queries_count.load(Ordering::Relaxed),
+            running_queries: self.running_queries.lock().unwrap_or_else(|e| e.into_inner()).len(),
+            fixed_rules: self.fixed_rules.read().unwrap_or_else(|e| e.into_inner()).len(),
+            callbacks,
+        })
     }
 
     /// Run the CozoScript passed in. The `params` argument is a map of parameters.
@@ -148,6 +203,74 @@ impl<'s, S: Storage<'s>> Db<S> {
             current_validity(),
             mutability,
         )
+    }
+
+    /// Run a script with caller-provided output options. Fields set in
+    /// `options` (limit, offset, timeout, sleep, sorters) override any
+    /// `:limit`-style options written in the script itself; unset fields
+    /// keep the script's values. Sys-ops ignore `options`.
+    pub fn run_script_with_options(
+        &'s self,
+        payload: &str,
+        params: BTreeMap<String, DataValue>,
+        mutability: ScriptMutability,
+        options: QueryOutOptions,
+    ) -> Result<NamedRows> {
+        let mut script = parse_script(
+            payload,
+            &params,
+            &self.get_fixed_rules(),
+            current_validity(),
+        )?;
+        apply_query_out_options(&mut script, &options);
+        self.run_script_ast(script, current_validity(), mutability)
+    }
+
+    /// Parse a script once for repeated execution with
+    /// [`run_prepared`](Self::run_prepared), skipping the parser on
+    /// subsequent runs. See [`PreparedScript`] for what is captured.
+    pub fn prepare_script(
+        &'s self,
+        payload: &str,
+        params: BTreeMap<String, DataValue>,
+    ) -> Result<PreparedScript> {
+        Ok(PreparedScript {
+            source: payload.to_string(),
+            script: parse_script(
+                payload,
+                &params,
+                &self.get_fixed_rules(),
+                current_validity(),
+            )?,
+        })
+    }
+
+    /// Run a previously prepared script. See [`PreparedScript`].
+    pub fn run_prepared(
+        &'s self,
+        prepared: &PreparedScript,
+        mutability: ScriptMutability,
+    ) -> Result<NamedRows> {
+        self.run_script_ast(prepared.script.clone(), current_validity(), mutability)
+    }
+
+    /// Run a script and iterate over the rows of all its result sets,
+    /// flattened in order. Execution itself is unchanged (results are
+    /// materialized by the query engine); this avoids threading the
+    /// `NamedRows` chain through callers that only need the rows.
+    pub fn run_script_iter(
+        &'s self,
+        payload: &str,
+        params: BTreeMap<String, DataValue>,
+        mutability: ScriptMutability,
+    ) -> Result<Box<dyn Iterator<Item = Result<Tuple>> + Send>> {
+        let result = self.run_script(payload, params, mutability)?;
+        let rows: Vec<Tuple> = result
+            .flatten()
+            .into_iter()
+            .flat_map(|nr| nr.rows)
+            .collect();
+        Ok(Box::new(rows.into_iter().map(Ok)))
     }
 
     /// Run the CozoScript passed in. The `params` argument is a map of parameters.
@@ -209,5 +332,71 @@ impl<'s, S: Storage<'s>> Db<S> {
             tokenizers: self.tokenizers.clone(),
         };
         Ok(ret)
+    }
+}
+
+/// Overrides the script-provided output options with the caller-provided
+/// ones: fields set in `options` win, unset fields keep script values.
+fn apply_query_out_options(script: &mut CozoScript, options: &QueryOutOptions) {
+    fn apply_to_prog(prog: &mut InputProgram, options: &QueryOutOptions) {
+        if let Some(limit) = options.limit {
+            prog.out_opts.limit = Some(limit);
+        }
+        if let Some(offset) = options.offset {
+            prog.out_opts.offset = Some(offset);
+        }
+        if let Some(timeout) = options.timeout {
+            prog.out_opts.timeout = Some(timeout);
+        }
+        if let Some(sleep) = options.sleep {
+            prog.out_opts.sleep = Some(sleep);
+        }
+        if !options.sorters.is_empty() {
+            prog.out_opts.sorters = options.sorters.clone();
+        }
+    }
+
+    fn apply_to_imperative(
+        prog: &mut crate::parse::ImperativeProgram,
+        options: &QueryOutOptions,
+    ) {
+        use crate::parse::ImperativeStmt;
+        for stmt in prog.iter_mut() {
+            match stmt {
+                ImperativeStmt::Program { prog }
+                | ImperativeStmt::IgnoreErrorProgram { prog } => {
+                    apply_to_prog(&mut prog.prog, options);
+                }
+                ImperativeStmt::Return { returns } => {
+                    for ret in returns.iter_mut() {
+                        if let either::Either::Left(clause) = ret {
+                            apply_to_prog(&mut clause.prog, options);
+                        }
+                    }
+                }
+                ImperativeStmt::If {
+                    condition,
+                    then_branch,
+                    else_branch,
+                    ..
+                } => {
+                    if let either::Either::Right(clause) = condition {
+                        apply_to_prog(&mut clause.prog, options);
+                    }
+                    apply_to_imperative(then_branch, options);
+                    apply_to_imperative(else_branch, options);
+                }
+                ImperativeStmt::Loop { body, .. } => {
+                    apply_to_imperative(body, options);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    match script {
+        CozoScript::Single(prog) => apply_to_prog(prog, options),
+        CozoScript::Imperative(prog) => apply_to_imperative(prog, options),
+        CozoScript::Sys(_) => {}
     }
 }

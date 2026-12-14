@@ -6,9 +6,14 @@ PyPI distribution.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.19.1] - 2026-12-14
+
+Engine refresh on Cozo-NG `0.19.0` (options/prepared/stats APIs are
+available in Rust). No Python binding API changes relative to `0.19.0`.
+
 ## [0.19.0] - 2026-12-14
 
-The engine dependency stays at Cozo-NG `0.18.0`.
+Built on the Cozo-NG `0.18.0` engine.
 
 ### Added
 - Typed exceptions: `CozoError` (with `.diagnostics`, `.display`, `.query`

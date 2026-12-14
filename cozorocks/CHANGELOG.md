@@ -4,6 +4,13 @@ Release notes for the `cozo-ng-rocks` crate. This crate is part of the
 independently maintained Cozo-NG project and is not an official CozoDB upstream
 release.
 
+## 0.19.0
+
+### Added
+
+- `RocksDb::checkpoint(path)`: creates a hard-link checkpoint of the base
+  DB (with WAL flush) at `path`, via `rocksdb::Checkpoint` in the CXX bridge.
+
 ## 0.18.0
 
 ### Changed

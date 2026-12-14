@@ -31,7 +31,7 @@ pub(crate) struct RunningQueryCleanup {
 
 impl Drop for RunningQueryCleanup {
     fn drop(&mut self) {
-        let mut map = self.running_queries.lock().unwrap();
+        let mut map = self.running_queries.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(handle) = map.remove(&self.id) {
             handle.poison.0.store(true, Ordering::Relaxed);
         }

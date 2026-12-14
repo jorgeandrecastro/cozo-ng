@@ -7,8 +7,10 @@
  */
 // cozo-core/src/storage/mod.rs
 
+use std::path::Path;
+
 use itertools::Itertools;
-use miette::Result;
+use miette::{bail, Result};
 
 use crate::data::tuple::Tuple;
 use crate::data::value::ValidityTs;
@@ -28,6 +30,18 @@ pub(crate) mod tikv;
 pub mod newrocks;
 // pub(crate) mod re;
 
+/// Snapshot of storage-level counters, as reported by [`Storage::stats`]
+/// and the `::stats` sys-op.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StorageStats {
+    /// The storage kind, as returned by [`Storage::storage_kind`].
+    pub kind: &'static str,
+    /// Approximate number of stored key/value entries, when the engine can
+    /// provide one cheaply. `None` when counting would require a full scan
+    /// (notably RocksDB).
+    pub approximated_entries: Option<u64>,
+}
+
 /// Swappable storage trait for Cozo's storage engine
 pub trait Storage<'s>: Send + Sync + Clone {
     /// The associated transaction type used by this engine
@@ -42,6 +56,31 @@ pub trait Storage<'s>: Send + Sync + Clone {
     /// Compact the key range. Can be a no-op if the storage engine does not
     /// have the concept of compaction.
     fn range_compact(&'s self, lower: &[u8], upper: &[u8]) -> Result<()>;
+
+    /// Storage-level statistics. The default implementation reports only
+    /// the storage kind; engines that can count cheaply override it.
+    fn stats(&self) -> Result<StorageStats> {
+        Ok(StorageStats {
+            kind: self.storage_kind(),
+            approximated_entries: None,
+        })
+    }
+
+    /// Whether this engine can create a native checkpoint backup
+    /// (see [`Storage::checkpoint_backup`]).
+    fn supports_checkpoint(&self) -> bool {
+        false
+    }
+
+    /// Create a native checkpoint of the underlying database at `path`
+    /// (a directory, created by the checkpoint). Only engines reporting
+    /// [`Storage::supports_checkpoint`] implement this; the default errors.
+    fn checkpoint_backup(&self, _path: &Path) -> Result<()> {
+        bail!(
+            "native checkpoint backup is not supported by the {} storage engine",
+            self.storage_kind()
+        )
+    }
 
     /// Put multiple key-value pairs into the database.
     /// No duplicate data will be sent, and the order data come in is strictly ascending.

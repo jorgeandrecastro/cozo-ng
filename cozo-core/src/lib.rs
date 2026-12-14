@@ -71,10 +71,12 @@ pub use storage::sqlite::{
 };
 #[cfg(feature = "storage-tikv")]
 pub use storage::tikv::{new_cozo_tikv, TiKvStorage};
-pub use storage::{Storage, StoreTx};
+pub use storage::{Storage, StorageStats, StoreTx};
 
 pub use crate::data::expr::Expr;
+pub use crate::data::program::{InputProgram, QueryOutOptions, SortDir};
 use crate::data::json::JsonValue;
+use crate::data::tuple::Tuple;
 pub use crate::data::symb::Symbol;
 pub use crate::data::value::{JsonData, Vector};
 pub use crate::fixed_rule::SimpleFixedRule;
@@ -84,6 +86,8 @@ pub use crate::runtime::db::evaluate_expressions;
 pub use crate::runtime::db::get_variables;
 pub use crate::runtime::db::Payload;
 pub use crate::runtime::db::Poison;
+pub use crate::runtime::db::DbStats;
+pub use crate::runtime::db::PreparedScript;
 pub use crate::runtime::db::ScriptMutability;
 pub use crate::runtime::db::TransactionPayload;
 
@@ -212,6 +216,22 @@ impl DbInstance {
             DbInstance::TiKv(db) => db.get_fixed_rules(),
         }
     }
+    /// Dispatcher method. See [crate::Db::stats].
+    pub fn stats(&self) -> Result<DbStats> {
+        match self {
+            DbInstance::Mem(db) => db.stats(),
+            #[cfg(feature = "storage-sqlite")]
+            DbInstance::Sqlite(db) => db.stats(),
+            #[cfg(feature = "storage-rocksdb")]
+            DbInstance::RocksDb(db) => db.stats(),
+            #[cfg(feature = "storage-new-rocksdb")]
+            DbInstance::NewRocksDb(db) => db.stats(),
+            #[cfg(feature = "storage-sled")]
+            DbInstance::Sled(db) => db.stats(),
+            #[cfg(feature = "storage-tikv")]
+            DbInstance::TiKv(db) => db.stats(),
+        }
+    }
     /// Dispatcher method. See [crate::Db::run_script].
     pub fn run_script(
         &self,
@@ -225,6 +245,118 @@ impl DbInstance {
             cur_vld,
             mutability,
         )
+    }
+    /// Run a script with caller-provided output options (limit, offset,
+    /// timeout, sleep, sorters), overriding any `:limit`-style options in
+    /// the script. See [crate::Db::run_script_with_options].
+    pub fn run_script_with_options(
+        &self,
+        payload: &str,
+        params: BTreeMap<String, DataValue>,
+        mutability: ScriptMutability,
+        options: QueryOutOptions,
+    ) -> Result<NamedRows> {
+        match self {
+            DbInstance::Mem(db) => db.run_script_with_options(payload, params, mutability, options),
+            #[cfg(feature = "storage-sqlite")]
+            DbInstance::Sqlite(db) => {
+                db.run_script_with_options(payload, params, mutability, options)
+            }
+            #[cfg(feature = "storage-rocksdb")]
+            DbInstance::RocksDb(db) => {
+                db.run_script_with_options(payload, params, mutability, options)
+            }
+            #[cfg(feature = "storage-new-rocksdb")]
+            DbInstance::NewRocksDb(db) => {
+                db.run_script_with_options(payload, params, mutability, options)
+            }
+            #[cfg(feature = "storage-sled")]
+            DbInstance::Sled(db) => db.run_script_with_options(payload, params, mutability, options),
+            #[cfg(feature = "storage-tikv")]
+            DbInstance::TiKv(db) => db.run_script_with_options(payload, params, mutability, options),
+        }
+    }
+    /// Run a script, returning any error in structured form. See
+    /// [`CozoErrorInfo`] and [`format_error_info`].
+    pub fn run_script_structured(
+        &self,
+        payload: &str,
+        params: BTreeMap<String, DataValue>,
+        mutability: ScriptMutability,
+    ) -> std::result::Result<NamedRows, CozoErrorInfo> {
+        self.run_script(payload, params, mutability)
+            .map_err(|e| format_error_info(e, Some(payload)))
+    }
+    /// Run a script in read-only mode. See [crate::Db::run_script].
+    pub fn run_script_read_only(
+        &self,
+        payload: &str,
+        params: BTreeMap<String, DataValue>,
+    ) -> Result<NamedRows> {
+        self.run_script(payload, params, ScriptMutability::Immutable)
+    }
+    /// Parse a script once for repeated execution. See
+    /// [crate::Db::prepare_script] and [PreparedScript].
+    pub fn prepare_script(
+        &self,
+        payload: &str,
+        params: BTreeMap<String, DataValue>,
+    ) -> Result<PreparedScript> {
+        match self {
+            DbInstance::Mem(db) => db.prepare_script(payload, params),
+            #[cfg(feature = "storage-sqlite")]
+            DbInstance::Sqlite(db) => db.prepare_script(payload, params),
+            #[cfg(feature = "storage-rocksdb")]
+            DbInstance::RocksDb(db) => db.prepare_script(payload, params),
+            #[cfg(feature = "storage-new-rocksdb")]
+            DbInstance::NewRocksDb(db) => db.prepare_script(payload, params),
+            #[cfg(feature = "storage-sled")]
+            DbInstance::Sled(db) => db.prepare_script(payload, params),
+            #[cfg(feature = "storage-tikv")]
+            DbInstance::TiKv(db) => db.prepare_script(payload, params),
+        }
+    }
+    /// Run a previously prepared script. See [crate::Db::run_prepared].
+    pub fn run_prepared(
+        &self,
+        prepared: &PreparedScript,
+        mutability: ScriptMutability,
+    ) -> Result<NamedRows> {
+        match self {
+            DbInstance::Mem(db) => db.run_prepared(prepared, mutability),
+            #[cfg(feature = "storage-sqlite")]
+            DbInstance::Sqlite(db) => db.run_prepared(prepared, mutability),
+            #[cfg(feature = "storage-rocksdb")]
+            DbInstance::RocksDb(db) => db.run_prepared(prepared, mutability),
+            #[cfg(feature = "storage-new-rocksdb")]
+            DbInstance::NewRocksDb(db) => db.run_prepared(prepared, mutability),
+            #[cfg(feature = "storage-sled")]
+            DbInstance::Sled(db) => db.run_prepared(prepared, mutability),
+            #[cfg(feature = "storage-tikv")]
+            DbInstance::TiKv(db) => db.run_prepared(prepared, mutability),
+        }
+    }
+    /// Run a script and iterate over the rows of all its result sets,
+    /// flattened in order. See [crate::Db::run_script_iter].
+    pub fn run_script_iter(
+        &self,
+        payload: &str,
+        params: BTreeMap<String, DataValue>,
+        mutability: ScriptMutability,
+    ) -> Result<Box<dyn Iterator<Item = Result<Tuple>> + Send>> {
+        match self {
+            DbInstance::Mem(db) => db.run_script_iter(payload, params, mutability),
+            #[cfg(feature = "storage-sqlite")]
+            DbInstance::Sqlite(db) => db.run_script_iter(payload, params, mutability),
+            #[cfg(feature = "storage-rocksdb")]
+            DbInstance::RocksDb(db) => db.run_script_iter(payload, params, mutability),
+            #[cfg(feature = "storage-new-rocksdb")]
+            DbInstance::NewRocksDb(db) => db.run_script_iter(payload, params, mutability),
+            #[cfg(feature = "storage-sled")]
+            DbInstance::Sled(db) => db.run_script_iter(payload, params, mutability),
+            #[cfg(feature = "storage-tikv")]
+            DbInstance::TiKv(db) => db.run_script_iter(payload, params, mutability),
+        }
     }
     /// `run_script` with mutable script and no parameters
     pub fn run_default(&self, payload: &str) -> Result<NamedRows> {
@@ -324,6 +456,27 @@ impl DbInstance {
             DbInstance::Sled(db) => db.export_relations(relations),
             #[cfg(feature = "storage-tikv")]
             DbInstance::TiKv(db) => db.export_relations(relations),
+        }
+    }
+    /// Dispatcher method. See [crate::Db::scan_relation_chunk].
+    pub fn scan_relation_chunk(
+        &self,
+        relation: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<(Vec<String>, Vec<Tuple>)> {
+        match self {
+            DbInstance::Mem(db) => db.scan_relation_chunk(relation, offset, limit),
+            #[cfg(feature = "storage-sqlite")]
+            DbInstance::Sqlite(db) => db.scan_relation_chunk(relation, offset, limit),
+            #[cfg(feature = "storage-rocksdb")]
+            DbInstance::RocksDb(db) => db.scan_relation_chunk(relation, offset, limit),
+            #[cfg(feature = "storage-new-rocksdb")]
+            DbInstance::NewRocksDb(db) => db.scan_relation_chunk(relation, offset, limit),
+            #[cfg(feature = "storage-sled")]
+            DbInstance::Sled(db) => db.scan_relation_chunk(relation, offset, limit),
+            #[cfg(feature = "storage-tikv")]
+            DbInstance::TiKv(db) => db.scan_relation_chunk(relation, offset, limit),
         }
     }
     /// Export relations to JSON-encoded string.
@@ -426,7 +579,17 @@ impl DbInstance {
             #[cfg(feature = "storage-sqlite")]
             DbInstance::Sqlite(db) => db.restore_backup(in_file),
             #[cfg(feature = "storage-rocksdb")]
-            DbInstance::RocksDb(db) => db.restore_backup(in_file),
+            DbInstance::RocksDb(db) => {
+                let p = in_file.as_ref();
+                if p.join("manifest").exists() && p.join("data").exists() {
+                    bail!(
+                        "the given path is a RocksDB checkpoint directory; \
+                         open it directly as a new database instead of \
+                         restoring into a live one"
+                    );
+                }
+                db.restore_backup(in_file)
+            }
             #[cfg(feature = "storage-new-rocksdb")]
             DbInstance::NewRocksDb(db) => db.restore_backup(in_file),
             #[cfg(feature = "storage-sled")]
@@ -641,6 +804,59 @@ impl MultiTransaction {
             Ok(_) => Ok(()),
             Err(err) => bail!(err),
         }
+    }
+}
+
+/// Structured form of a database error, extracted from the same JSON
+/// diagnostics as [`format_error_as_json`] so bindings and Rust callers can
+/// branch on `code` / `severity` without parsing rendered text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CozoErrorInfo {
+    /// Stable diagnostic code, e.g. `parser::pest` or `tx::bare_import_with_indices`.
+    /// `"cozo::error"` when the underlying error carries no code.
+    pub code: String,
+    /// Short error message.
+    pub message: String,
+    /// Human-readable rendering (the `display` field of the JSON diagnostics).
+    pub display: String,
+    /// Diagnostic severity, e.g. `"error"`.
+    pub severity: String,
+}
+
+impl std::fmt::Display for CozoErrorInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.code, self.message)
+    }
+}
+
+impl std::error::Error for CozoErrorInfo {}
+
+/// Convert an error into its structured form. See [`CozoErrorInfo`].
+pub fn format_error_info(err: Report, source: Option<&str>) -> CozoErrorInfo {
+    let json = format_error_as_json(err, source);
+    let get_str = |key: &str| {
+        json.get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string()
+    };
+    let code = get_str("code");
+    CozoErrorInfo {
+        code: if code.is_empty() {
+            "cozo::error".to_string()
+        } else {
+            code
+        },
+        message: get_str("message"),
+        display: get_str("display"),
+        severity: {
+            let severity = get_str("severity");
+            if severity.is_empty() {
+                "error".to_string()
+            } else {
+                severity
+            }
+        },
     }
 }
 

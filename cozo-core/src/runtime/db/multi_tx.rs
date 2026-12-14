@@ -76,7 +76,7 @@ impl<'s, S: Storage<'s>> Db<S> {
                 }
                 TransactionPayload::Query((script, params)) => {
                     let p =
-                        match parse_script(&script, &params, &self.fixed_rules.read().unwrap(), ts)
+                        match parse_script(&script, &params, &self.fixed_rules.read().unwrap_or_else(|e| e.into_inner()), ts)
                         {
                             Ok(p) => p,
                             Err(err) => {

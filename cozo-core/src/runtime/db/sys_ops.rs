@@ -43,6 +43,37 @@ impl<'s, S: Storage<'s>> Db<S> {
                 let compiled = tx.stratified_magic_compile(program)?;
                 self.explain_compiled(&compiled)
             }
+            SysOp::Stats => {
+                let stats = self.stats()?;
+                let entries = stats
+                    .storage
+                    .approximated_entries
+                    .map(|n| DataValue::from(n as i64))
+                    .unwrap_or(DataValue::Null);
+                Ok(NamedRows::new(
+                    vec!["metric".to_string(), "value".to_string()],
+                    vec![
+                        vec![DataValue::from("storage_kind"), DataValue::from(stats.storage.kind)],
+                        vec![DataValue::from("storage_entries"), entries],
+                        vec![
+                            DataValue::from("queries_executed"),
+                            DataValue::from(stats.queries_executed as i64),
+                        ],
+                        vec![
+                            DataValue::from("running_queries"),
+                            DataValue::from(stats.running_queries as i64),
+                        ],
+                        vec![
+                            DataValue::from("fixed_rules"),
+                            DataValue::from(stats.fixed_rules as i64),
+                        ],
+                        vec![
+                            DataValue::from("callbacks"),
+                            DataValue::from(stats.callbacks as i64),
+                        ],
+                    ],
+                ))
+            }
             SysOp::Compact => {
                 if read_only {
                     bail!("Cannot compact in read-only mode");
@@ -55,7 +86,7 @@ impl<'s, S: Storage<'s>> Db<S> {
             }
             SysOp::ListRelations => self.list_relations(tx),
             SysOp::ListFixedRules => {
-                let rules = self.fixed_rules.read().unwrap();
+                let rules = self.fixed_rules.read().unwrap_or_else(|e| e.into_inner());
                 Ok(NamedRows::new(
                     vec!["rule".to_string()],
                     rules
@@ -74,7 +105,7 @@ impl<'s, S: Storage<'s>> Db<S> {
                 } else {
                     self.obtain_relation_locks(rel_name_strs)
                 };
-                let _guards = locks.iter().map(|l| l.read().unwrap()).collect_vec();
+                let _guards = locks.iter().map(|l| l.read().unwrap_or_else(|e| e.into_inner())).collect_vec();
                 let mut bounds = vec![];
                 for rs in rel_names {
                     let bound = tx.destroy_relation(rs)?;
@@ -108,7 +139,7 @@ impl<'s, S: Storage<'s>> Db<S> {
                         .obtain_relation_locks(iter::once(&rel_name.name))
                         .pop()
                         .unwrap();
-                    let _guard = lock.write().unwrap();
+                    let _guard = lock.write().unwrap_or_else(|e| e.into_inner());
                     tx.create_index(rel_name, idx_name, cols)?;
                 }
                 Ok(NamedRows::new(
@@ -127,7 +158,7 @@ impl<'s, S: Storage<'s>> Db<S> {
                         .obtain_relation_locks(iter::once(&config.base_relation))
                         .pop()
                         .unwrap();
-                    let _guard = lock.write().unwrap();
+                    let _guard = lock.write().unwrap_or_else(|e| e.into_inner());
                     tx.create_hnsw_index(config)?;
                 }
                 Ok(NamedRows::new(
@@ -146,7 +177,7 @@ impl<'s, S: Storage<'s>> Db<S> {
                         .obtain_relation_locks(iter::once(&config.base_relation))
                         .pop()
                         .unwrap();
-                    let _guard = lock.write().unwrap();
+                    let _guard = lock.write().unwrap_or_else(|e| e.into_inner());
                     tx.create_fts_index(config)?;
                 }
                 Ok(NamedRows::new(
@@ -165,7 +196,7 @@ impl<'s, S: Storage<'s>> Db<S> {
                         .obtain_relation_locks(iter::once(&config.base_relation))
                         .pop()
                         .unwrap();
-                    let _guard = lock.write().unwrap();
+                    let _guard = lock.write().unwrap_or_else(|e| e.into_inner());
                     tx.create_minhash_lsh_index(config)?;
                 }
 
@@ -185,7 +216,7 @@ impl<'s, S: Storage<'s>> Db<S> {
                         .obtain_relation_locks(iter::once(&rel_name.name))
                         .pop()
                         .unwrap();
-                    let _guard = lock.read().unwrap();
+                    let _guard = lock.read().unwrap_or_else(|e| e.into_inner());
                     tx.remove_index(rel_name, idx_name)?
                 };
 
@@ -209,7 +240,7 @@ impl<'s, S: Storage<'s>> Db<S> {
                 } else {
                     self.obtain_relation_locks(rel_names)
                 };
-                let _guards = locks.iter().map(|l| l.read().unwrap()).collect_vec();
+                let _guards = locks.iter().map(|l| l.read().unwrap_or_else(|e| e.into_inner())).collect_vec();
                 for (old, new) in rename_pairs {
                     tx.rename_relation(old, new)?;
                 }
@@ -220,7 +251,7 @@ impl<'s, S: Storage<'s>> Db<S> {
             }
             SysOp::ListRunning => self.list_running(),
             SysOp::KillRunning(id) => {
-                let queries = self.running_queries.lock().unwrap();
+                let queries = self.running_queries.lock().unwrap_or_else(|e| e.into_inner());
                 Ok(match queries.get(id) {
                     None => NamedRows::new(
                         vec![STATUS_STR.to_string()],

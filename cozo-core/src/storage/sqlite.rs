@@ -19,7 +19,7 @@ use sqlite::{ConnectionThreadSafe, State, Statement};
 use crate::data::tuple::{check_key_for_validity, Tuple};
 use crate::data::value::ValidityTs;
 use crate::runtime::relation::{decode_tuple_from_kv, extend_tuple_from_v};
-use crate::storage::{Storage, StoreTx};
+use crate::storage::{Storage, StorageStats, StoreTx};
 use crate::utils::swap_option_result;
 
 /// Tuning options for the Sqlite storage engine.
@@ -143,9 +143,9 @@ impl<'s> Storage<'s> for SqliteStorage {
     fn transact(&'s self, write: bool) -> Result<Self::Tx> {
         // Take the lock first, so that we do not hold a pooled connection while waiting.
         let lock = if write {
-            Right(self.lock.write().unwrap())
+            Right(self.lock.write().unwrap_or_else(|e| e.into_inner()))
         } else {
-            Left(self.lock.read().unwrap())
+            Left(self.lock.read().unwrap_or_else(|e| e.into_inner()))
         };
         let pooled = self
             .pool
@@ -188,9 +188,20 @@ impl<'s> Storage<'s> for SqliteStorage {
     }
 
     fn range_compact(&'_ self, _lower: &[u8], _upper: &[u8]) -> Result<()> {
-        let mut pool = self.pool.lock().unwrap();
-        while pool.pop().is_some() {}
-        Ok(())
+        // Deleted entries are reclaimed by SQLite itself (freelist); there is
+        // no per-range compaction to run. Report this honestly instead of
+        // silently succeeding: `VACUUM` remains available manually on the
+        // database file.
+        bail!("compaction is not supported by the sqlite storage engine")
+    }
+
+    fn stats(&self) -> Result<StorageStats> {
+        let tx = self.transact(false)?;
+        let count = tx.range_count(&[], &[0xFF])?;
+        Ok(StorageStats {
+            kind: "sqlite",
+            approximated_entries: Some(count as u64),
+        })
     }
 
     fn storage_kind(&self) -> &'static str {
@@ -263,7 +274,7 @@ impl<'s> SqliteTx<'s> {
         idx: usize,
         f: impl FnOnce(&mut Statement<'s>) -> Result<R>,
     ) -> Result<R> {
-        let mut guard = self.stmts[idx].lock().unwrap();
+        let mut guard = self.stmts[idx].lock().unwrap_or_else(|e| e.into_inner());
         if guard.is_none() {
             let prepared = self
                 .conn

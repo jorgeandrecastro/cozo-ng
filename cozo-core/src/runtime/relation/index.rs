@@ -668,8 +668,8 @@ impl<'a> SessionTx<'a> {
         let is_lsh = rel.lsh_indices.contains_key(&idx_name.name);
         let is_fts = rel.fts_indices.contains_key(&idx_name.name);
         if is_lsh || is_fts {
-            self.tokenizers.named_cache.write().unwrap().clear();
-            self.tokenizers.hashed_cache.write().unwrap().clear();
+            self.tokenizers.named_cache.write().unwrap_or_else(|e| e.into_inner()).clear();
+            self.tokenizers.hashed_cache.write().unwrap_or_else(|e| e.into_inner()).clear();
         }
         if rel.indices.remove(&idx_name.name).is_none()
             && rel.hnsw_indices.remove(&idx_name.name).is_none()

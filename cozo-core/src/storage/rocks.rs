@@ -155,6 +155,35 @@ impl Storage<'_> for RocksDbStorage {
         self.db.range_compact(lower, upper).into_diagnostic()
     }
 
+    fn supports_checkpoint(&self) -> bool {
+        true
+    }
+
+    fn checkpoint_backup(&self, path: &Path) -> Result<()> {
+        // `path` is the Cozo-level checkpoint directory: the RocksDB
+        // checkpoint goes to `<path>/data` and the Cozo manifest is copied
+        // alongside, so the result can be opened directly with
+        // `new_cozo_rocksdb(path)`.
+        fs::create_dir_all(path)
+            .map_err(|err| miette!("cannot create checkpoint directory: {err}"))?;
+        let inner = path.join("data");
+        let inner_str = inner
+            .to_str()
+            .ok_or_else(|| miette!("bad checkpoint path name"))?;
+        self.db
+            .checkpoint(inner_str)
+            .map_err(|e| miette!("checkpoint failed: {e}"))?;
+        let data_path = PathBuf::from(self.db.db_path());
+        if let Some(parent) = data_path.parent() {
+            let manifest = parent.join("manifest");
+            if manifest.exists() {
+                let target = path.join("manifest");
+                fs::copy(&manifest, &target).into_diagnostic()?;
+            }
+        }
+        Ok(())
+    }
+
     fn batch_put<'a>(
         &'a self,
         data: Box<dyn Iterator<Item = Result<(Vec<u8>, Vec<u8>)>> + 'a>,

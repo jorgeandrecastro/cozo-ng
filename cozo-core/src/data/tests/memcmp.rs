@@ -9,8 +9,9 @@
 
 use uuid::Uuid;
 
+use crate::data::json::JsonValue;
 use crate::data::memcmp::{decode_bytes, MemCmpEncoder};
-use crate::data::value::{DataValue, Num, UuidWrapper};
+use crate::data::value::{DataValue, JsonData, Num, UuidWrapper, Validity, Vector};
 
 #[test]
 fn encode_decode_num() {
@@ -134,4 +135,93 @@ fn encode_decode_datavalues() {
     let (decoded, remaining) = DataValue::decode_from_key(&encoded);
     assert!(remaining.is_empty());
     assert_eq!(decoded, v);
+}
+
+/// Deterministic pseudo-random round-trip over all `DataValue` variants:
+/// decode(encode(v)) must re-encode to identical bytes (the invariant key
+/// ordering depends on), including for NaN payloads.
+#[test]
+fn fuzz_lite_random_datavalues_roundtrip() {
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self) -> u64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            self.0 >> 11
+        }
+        fn below(&mut self, n: u64) -> u64 {
+            self.next() % n
+        }
+    }
+
+    fn random_value(rng: &mut Lcg, depth: usize) -> DataValue {
+        match rng.below(if depth == 0 { 9 } else { 10 }) {
+            0 => DataValue::Null,
+            1 => DataValue::from(rng.below(2) == 1),
+            2 => DataValue::from(rng.next() as i64),
+            3 => DataValue::Num(Num::Float(f64::from_bits(
+                rng.next() << 32 | rng.next(),
+            ))),
+            4 => {
+                let chars = ['a', 'Z', '0', '\0', 'é', '🚀', '￿', '\n'];
+                let s: String = (0..rng.below(20))
+                    .map(|_| chars[rng.below(chars.len() as u64) as usize])
+                    .collect();
+                DataValue::from(s.as_str())
+            }
+            5 => DataValue::Bytes(
+                (0..rng.below(32)).map(|_| rng.below(256) as u8).collect(),
+            ),
+            6 => {
+                let bytes: [u8; 16] = std::array::from_fn(|_| rng.below(256) as u8);
+                DataValue::Uuid(UuidWrapper(Uuid::from_bytes(bytes)))
+            }
+            7 => DataValue::Validity(Validity::from((
+                rng.next() as i64,
+                rng.below(2) == 1,
+            ))),
+            8 => {
+                if rng.below(2) == 0 {
+                    DataValue::Vec(Vector::F64(ndarray::Array1::from_vec(
+                        (0..rng.below(8))
+                            .map(|_| f64::from_bits(rng.next() << 32 | rng.next()))
+                            .collect(),
+                    )))
+                } else {
+                    DataValue::Vec(Vector::F32(ndarray::Array1::from_vec(
+                        (0..rng.below(8))
+                            .map(|_| f32::from_bits((rng.next() & 0xFFFF_FFFF) as u32))
+                            .collect(),
+                    )))
+                }
+            }
+            9 => {
+                let j: JsonValue = serde_json::json!({
+                    "i": rng.next() as i64,
+                    "s": "x".repeat(rng.below(5) as usize),
+                    "a": [rng.below(2) == 1, null, 1.5],
+                });
+                DataValue::Json(JsonData(j))
+            }
+            _ => DataValue::List(
+                (0..rng.below(5))
+                    .map(|_| random_value(rng, depth - 1))
+                    .collect(),
+            ),
+        }
+    }
+
+    let mut rng = Lcg(0xC0FFEE);
+    for _ in 0..20_000 {
+        let v = random_value(&mut rng, 3);
+        let mut encoded = vec![];
+        encoded.encode_datavalue(&v);
+        let (decoded, remaining) = DataValue::decode_from_key(&encoded);
+        assert!(remaining.is_empty(), "trailing bytes for {v:?}");
+        let mut reencoded = vec![];
+        reencoded.encode_datavalue(&decoded);
+        assert_eq!(encoded, reencoded, "round-trip mismatch for {v:?}");
+    }
 }

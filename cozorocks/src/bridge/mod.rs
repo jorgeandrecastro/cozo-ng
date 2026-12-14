@@ -140,6 +140,7 @@ pub(crate) mod ffi {
             upper: &[u8],
             status: &mut RocksDbStatus,
         );
+        fn checkpoint(self: &RocksDbBridge, path: &str, status: &mut RocksDbStatus);
         fn get_sst_writer(
             self: &RocksDbBridge,
             path: &str,

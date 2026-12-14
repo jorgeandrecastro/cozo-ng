@@ -47,7 +47,7 @@ pub(crate) type Pair<'a> = pest::iterators::Pair<'a, Rule>;
 pub(crate) type Pairs<'a> = pest::iterators::Pairs<'a, Rule>;
 
 /// This represents a full Cozo script, as you'd pass to `run_script`.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum CozoScript {
     #[allow(missing_docs)]
     Single(InputProgram),
@@ -58,21 +58,21 @@ pub enum CozoScript {
 }
 
 #[allow(missing_docs)]
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ImperativeStmtClause {
     pub prog: InputProgram,
     pub store_as: Option<SmartString<LazyCompact>>,
 }
 
 #[allow(missing_docs)]
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ImperativeSysop {
     pub sysop: SysOp,
     pub store_as: Option<SmartString<LazyCompact>>,
 }
 
 #[allow(missing_docs)]
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum ImperativeStmt {
     Break {
         target: Option<SmartString<LazyCompact>>,

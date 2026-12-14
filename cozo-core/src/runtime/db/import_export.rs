@@ -78,6 +78,51 @@ impl<'s, S: Storage<'s>> Db<S> {
         Ok(ret)
     }
 
+    /// Scan one chunk of a stored relation: headers plus at most `limit`
+    /// rows after skipping `offset` rows, in storage order (the same order
+    /// and row shape as [Self::export_relations]). Successive chunks with
+    /// increasing offsets page through the relation without materializing
+    /// it all at once in the caller, at the cost of re-scanning from the
+    /// start for each chunk. For one-shot full copies prefer
+    /// `export_relations`.
+    pub fn scan_relation_chunk(
+        &'s self,
+        relation: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<(Vec<String>, Vec<Tuple>)> {
+        let tx = self.transact()?;
+        let handle = tx.get_relation(relation, false)?;
+        if handle.access_level < AccessLevel::ReadOnly {
+            bail!(InsufficientAccessLevel(
+                handle.name.to_string(),
+                "data export".to_string(),
+                handle.access_level
+            ));
+        }
+        let size_hint = handle.metadata.keys.len() + handle.metadata.non_keys.len();
+        let headers: Vec<String> = handle
+            .metadata
+            .keys
+            .iter()
+            .chain(handle.metadata.non_keys.iter())
+            .map(|col| col.name.to_string())
+            .collect();
+        let start = Tuple::default().encode_as_key(handle.id);
+        let end = Tuple::default().encode_as_key(handle.id.next());
+        let mut rows = Vec::new();
+        for data in tx
+            .store_tx
+            .range_scan(&start, &end)
+            .skip(offset)
+            .take(limit)
+        {
+            let (k, v) = data?;
+            rows.push(decode_tuple_from_kv(&k, &v, Some(size_hint)));
+        }
+        Ok((headers, rows))
+    }
+
     /// Import relations. The argument `data` accepts data in the shape of
     /// what was returned by [Self::export_relations].
     /// The target stored relations must already exist in the database.
@@ -93,7 +138,7 @@ impl<'s, S: Storage<'s>> Db<S> {
 
         let rel_names = data.keys().map(SmartString::from).collect_vec();
         let locks = self.obtain_relation_locks(rel_names.iter());
-        let _guards = locks.iter().map(|l| l.read().unwrap()).collect_vec();
+        let _guards = locks.iter().map(|l| l.read().unwrap_or_else(|e| e.into_inner())).collect_vec();
 
         let cur_vld = current_validity();
 

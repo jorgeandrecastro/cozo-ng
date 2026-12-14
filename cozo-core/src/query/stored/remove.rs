@@ -175,7 +175,7 @@ impl<'a> SessionTx<'a> {
                     let mut program = parse_script(
                         trigger,
                         &Default::default(),
-                        &db.fixed_rules.read().unwrap(),
+                        &db.fixed_rules.read().unwrap_or_else(|e| e.into_inner()),
                         cur_vld,
                     )?
                     .get_single_program()?;

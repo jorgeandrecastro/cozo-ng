@@ -269,7 +269,7 @@ impl<'s, S: Storage<'s>> Db<S> {
         }
         let is_write = !write_lock_names.is_empty();
         let write_lock = self.obtain_relation_locks(write_lock_names.iter());
-        let _write_lock_guards = write_lock.iter().map(|l| l.read().unwrap()).collect_vec();
+        let _write_lock_guards = write_lock.iter().map(|l| l.read().unwrap_or_else(|e| e.into_inner())).collect_vec();
 
         let callback_targets = if is_write {
             self.current_callback_targets()
@@ -293,7 +293,7 @@ impl<'s, S: Storage<'s>> Db<S> {
                 started_at: since_the_epoch,
                 poison: poison.clone(),
             };
-            self.running_queries.lock().unwrap().insert(qid, q_handle);
+            self.running_queries.lock().unwrap_or_else(|e| e.into_inner()).insert(qid, q_handle);
             let _guard = RunningQueryCleanup {
                 id: qid,
                 running_queries: self.running_queries.clone(),

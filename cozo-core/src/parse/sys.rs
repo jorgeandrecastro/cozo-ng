@@ -27,9 +27,10 @@ use crate::parse::{ExtractSpan, Pairs, Rule, SourceSpan};
 use crate::runtime::relation::AccessLevel;
 use crate::{Expr, FixedRule};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum SysOp {
     Compact,
+    Stats,
     ListColumns(Symbol),
     ListIndices(Symbol),
     ListRelations,
@@ -112,6 +113,7 @@ pub(crate) fn parse_sys(
     let inner = src.next().unwrap();
     Ok(match inner.as_rule() {
         Rule::compact_op => SysOp::Compact,
+        Rule::stats_op => SysOp::Stats,
         Rule::running_op => SysOp::ListRunning,
         Rule::kill_op => {
             let i_expr = inner.into_inner().next().unwrap();

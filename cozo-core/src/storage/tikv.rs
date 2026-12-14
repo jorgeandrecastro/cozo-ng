@@ -100,10 +100,10 @@ pub struct TiKvTx {
 impl<'s> StoreTx<'s> for TiKvTx {
     fn get(&self, key: &[u8], for_update: bool) -> Result<Option<Vec<u8>>> {
         if for_update {
-            RT.block_on(self.tx.lock().unwrap().get_for_update(key.to_owned()))
+            RT.block_on(self.tx.lock().unwrap_or_else(|e| e.into_inner()).get_for_update(key.to_owned()))
                 .into_diagnostic()
         } else {
-            RT.block_on(self.tx.lock().unwrap().get(key.to_owned()))
+            RT.block_on(self.tx.lock().unwrap_or_else(|e| e.into_inner()).get(key.to_owned()))
                 .into_diagnostic()
         }
     }
@@ -117,7 +117,7 @@ impl<'s> StoreTx<'s> for TiKvTx {
     }
 
     fn par_put(&self, key: &[u8], val: &[u8]) -> Result<()> {
-        RT.block_on(self.tx.lock().unwrap().put(key.to_owned(), val.to_owned()))
+        RT.block_on(self.tx.lock().unwrap_or_else(|e| e.into_inner()).put(key.to_owned(), val.to_owned()))
             .into_diagnostic()
     }
 
@@ -126,7 +126,7 @@ impl<'s> StoreTx<'s> for TiKvTx {
     }
 
     fn par_del(&self, key: &[u8]) -> Result<()> {
-        RT.block_on(self.tx.lock().unwrap().delete(key.to_owned()))
+        RT.block_on(self.tx.lock().unwrap_or_else(|e| e.into_inner()).delete(key.to_owned()))
             .into_diagnostic()
     }
 
@@ -144,17 +144,17 @@ impl<'s> StoreTx<'s> for TiKvTx {
 
     fn exists(&self, key: &[u8], for_update: bool) -> Result<bool> {
         if for_update {
-            RT.block_on(self.tx.lock().unwrap().get_for_update(key.to_owned()))
+            RT.block_on(self.tx.lock().unwrap_or_else(|e| e.into_inner()).get_for_update(key.to_owned()))
                 .map(|v| v.is_some())
                 .into_diagnostic()
         } else {
-            RT.block_on(self.tx.lock().unwrap().key_exists(key.to_owned()))
+            RT.block_on(self.tx.lock().unwrap_or_else(|e| e.into_inner()).key_exists(key.to_owned()))
                 .into_diagnostic()
         }
     }
 
     fn commit(&mut self) -> Result<()> {
-        RT.block_on(self.tx.lock().unwrap().commit())
+        RT.block_on(self.tx.lock().unwrap_or_else(|e| e.into_inner()).commit())
             .into_diagnostic()?;
         Ok(())
     }
@@ -234,7 +234,7 @@ impl BatchScannerRaw {
         match &mut self.fetched {
             None => {
                 self.iter_idx = 0;
-                let mut tx = self.tx.lock().unwrap();
+                let mut tx = self.tx.lock().unwrap_or_else(|e| e.into_inner());
                 let fut = tx.scan(
                     (Included(self.lower.clone()), Excluded(self.upper.clone())),
                     BATCH_SIZE,
@@ -254,7 +254,7 @@ impl BatchScannerRaw {
                 if l as u32 == BATCH_SIZE && self.iter_idx == l {
                     let last_key = fetched.pop().unwrap().0;
 
-                    let mut tx = self.tx.lock().unwrap();
+                    let mut tx = self.tx.lock().unwrap_or_else(|e| e.into_inner());
                     let fut = tx.scan(
                         (Excluded(last_key), Excluded(self.upper.clone())),
                         BATCH_SIZE,

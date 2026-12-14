@@ -23,7 +23,7 @@ use miette::{bail, Result};
 use crate::data::tuple::{check_key_for_validity, Tuple};
 use crate::data::value::ValidityTs;
 use crate::runtime::relation::{decode_tuple_from_kv, extend_tuple_from_v};
-use crate::storage::{Storage, StoreTx};
+use crate::storage::{Storage, StorageStats, StoreTx};
 use crate::utils::swap_option_result;
 
 /// Create a database backed by memory.
@@ -51,10 +51,10 @@ impl<'s> Storage<'s> for MemStorage {
 
     fn transact(&'s self, write: bool) -> Result<Self::Tx> {
         Ok(if write {
-            let wtr = self.store.write().unwrap();
+            let wtr = self.store.write().unwrap_or_else(|e| e.into_inner());
             MemTx::Writer(wtr, Default::default())
         } else {
-            let rdr = self.store.read().unwrap();
+            let rdr = self.store.read().unwrap_or_else(|e| e.into_inner());
             MemTx::Reader(rdr)
         })
     }
@@ -63,11 +63,19 @@ impl<'s> Storage<'s> for MemStorage {
         Ok(())
     }
 
+    fn stats(&self) -> Result<StorageStats> {
+        let count = self.store.read().unwrap_or_else(|e| e.into_inner()).len();
+        Ok(StorageStats {
+            kind: "mem",
+            approximated_entries: Some(count as u64),
+        })
+    }
+
     fn batch_put<'a>(
         &'a self,
         data: Box<dyn Iterator<Item = Result<(Vec<u8>, Vec<u8>)>> + 'a>,
     ) -> Result<()> {
-        let mut store = self.store.write().unwrap();
+        let mut store = self.store.write().unwrap_or_else(|e| e.into_inner());
         for pair in data {
             let (k, v) = pair?;
             store.insert(k, v);

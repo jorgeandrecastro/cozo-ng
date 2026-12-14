@@ -3,8 +3,8 @@
 [![PyPI](https://img.shields.io/pypi/v/cozo-ng)](https://pypi.org/project/cozo-ng/)
 
 Native Python bindings for the embedded [Cozo-NG](https://github.com/jorgeandrecastro/cozo-ng)
-graph and vector database. This release: crate `cozo-ng-python` **0.19.0**
-(engine Cozo-NG 0.18.0, Python 3.9+). See the [changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-lib-python/CHANGELOG.md).
+graph and vector database. This release: crate `cozo-ng-python` **0.19.1**
+(engine Cozo-NG 0.19.0, Python 3.9+). See the [changelog](https://github.com/jorgeandrecastro/cozo-ng/blob/main/cozo-lib-python/CHANGELOG.md).
 
 > The distribution is `cozo-ng`, the module is `cozo_embedded`. Don't share an
 > environment with the upstream `cozo_embedded` package: same module name.
